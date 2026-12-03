@@ -142,12 +142,16 @@ class WorkflowPage(QWidget):
         secondary_grp=QHBoxLayout(); secondary_grp.setSpacing(8)
         self.recovery=QPushButton('Check recovery'); self.recovery.setMinimumHeight(32); self.recovery.clicked.connect(owner.check_recovery)
         self.recovery.setToolTip('After a pause in the middle of moving an item: reads the recorded cells and says whether the item can continue. Moves nothing and spends no currency')
+        self.discard_craft=QPushButton('Discard craft'); self.discard_craft.setObjectName('stop')
+        self.discard_craft.setMinimumHeight(32); self.discard_craft.clicked.connect(owner.discard_unfinished_job)
+        self.discard_craft.setToolTip('Clear a stuck or unwanted unfinished craft from the queue so you can resume fresh or disable its recipe')
+        self.discard_craft.hide()
         self.restart=QPushButton('Restart'); self.restart.setMinimumHeight(32); self.restart.clicked.connect(owner.restart_workflow)
         self.restart.setToolTip('Checks the current item, then starts stock and price checks again. Keeps settings and currency limits')
         self.new_session=QPushButton('New session'); self.new_session.setObjectName('quiet')
         self.new_session.setMinimumHeight(32); self.new_session.clicked.connect(owner.new_session)
         self.new_session.setToolTip('Resets the craft and currency counts. Listings, sales and setup are kept')
-        for btn in (self.recovery,self.restart,self.new_session): secondary_grp.addWidget(btn)
+        for btn in (self.recovery,self.discard_craft,self.restart,self.new_session): secondary_grp.addWidget(btn)
         secondary_grp.addStretch()
         self.actions_box.addLayout(secondary_grp)
         cmd.addLayout(self.actions_box)
@@ -527,6 +531,8 @@ class WorkflowPage(QWidget):
         self.resume.setEnabled(not active and not self.owner.running)
         self.restart.setEnabled(not active and not self.owner.running)
         self.pause.setEnabled(active); self.recovery.setEnabled(not active and not self.owner.running)
+        self.discard_craft.setVisible(bool(pending))
+        self.discard_craft.setEnabled(not active and not self.owner.running and bool(pending))
         self.new_session.setEnabled(not active and not pending)
         # Editing is allowed whenever paused; with an open job the editor
         # opens in edit-only mode (no tab that sends game input).
@@ -948,6 +954,47 @@ class WorkflowWindow(MainWindow):
         nav=self.manager_window.navigation
         index=next((i for i in range(nav.count()) if nav.tabText(i)==tab),-1)
         if index>=0 and nav.isTabEnabled(index): nav.setCurrentIndex(index)
+
+    def discard_unfinished_job(self, *, confirm=True):
+        flow=self.inventory['workflow']
+        pending=flow.get('job') or flow.get('suspended_craft')
+        if self.running or self.workflow_busy or not pending:
+            return False
+        recipe_name=(self.inventory.get('transfer_session') or {}).get('recipe') or ''
+        kind=pending.get('kind','craft')
+        label=f"unfinished craft ({recipe_name})" if kind=='craft' and recipe_name else f"unfinished {kind} job"
+        if confirm:
+            answer=QMessageBox.question(
+                self,
+                'Discard unfinished craft',
+                f"Clear the {label} from the workflow queue?\n\n"
+                "Make sure nothing is held on your cursor and remove any unwanted item from the inventory staging slot first. "
+                "Your active listings, sales history, and settings are kept.",
+            )
+            if answer!=QMessageBox.StandardButton.Yes:
+                return False
+        flow['job']=None
+        flow['suspended_craft']=None
+        flow['phase']='idle'
+        flow['status']='paused'
+        flow['reason']=f'Discarded {label}. Ready to resume'
+        if 'transfer_session' in self.inventory:
+            self.inventory['transfer_session']=dict(phase='idle',events=[])
+        if kind in ('list','reprice') and 'merchant_listing' in self.inventory:
+            self.inventory['merchant_listing']=dict(phase='idle',events=[])
+            merchant_snap=(self.inventory.get('merchant') or {}).get('snapshot')
+            if isinstance(merchant_snap,dict):
+                merchant_snap['state']='Needs rescan after listing transfer'
+        for tab in ('3','4'):
+            snap=(self.inventory.get('snapshots') or {}).get(tab)
+            if isinstance(snap,dict):
+                snap['state']='Needs rescan after transfer'
+        log(self.inventory,f'Discarded {label}; tabs will rescan on next resume')
+        self.save_inventory(self.inventory)
+        self.workflow_page.load()
+        if hasattr(self,'guide'): self.guide.refresh()
+        if hasattr(self,'cluster_changed'): self.cluster_changed()
+        return True
 
     def new_session(self):
         flow=self.inventory['workflow']

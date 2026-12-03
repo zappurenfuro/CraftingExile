@@ -326,9 +326,14 @@ def remove_assignment(inventory, assignment_id):
     config = copy.deepcopy(inventory.get('workflow_config') or {})
     assignment = next((r for r in catalog['recipes'] if r['id'] == assignment_id), None)
     if assignment is None: raise ValueError('This recipe is no longer available')
-    used_products, used_recipes = catalog_in_use(inventory)
-    if assignment_id in used_recipes or set(assignment.get('products', [])) & set(used_products):
-        raise ValueError('Finish this recipe’s paused craft or active listings before removing it')
+    _, used_recipes = catalog_in_use(inventory)
+    if assignment_id in used_recipes:
+        raise ValueError('Finish or discard this recipe\'s paused craft before removing it')
+    active_listed_pids = {
+        x.get('product_id')
+        for x in (inventory.get('workflow') or {}).get('listings', [])
+        if x.get('status') in ('listed', 'missing') and x.get('product_id')
+    }
     assignment['enabled'] = False
     shared = {pid for r in catalog['recipes'] if r.get('enabled') for pid in r.get('products', [])}
     for product in catalog['products']:
@@ -336,5 +341,8 @@ def remove_assignment(inventory, assignment_id):
         product.setdefault('cluster_saved_targets', dict(storage_target=product['storage_target'],
                                                        listing_target=product['listing_target']))
         product.update(storage_target=0, listing_target=0)
-        config.setdefault('policies', {}).setdefault(product['id'], {})['enabled'] = False
+        # Keep repricing enabled for products that still have active listings in Merchant tab;
+        # zeroing targets prevents any new crafting or new listings for them.
+        if product['id'] not in active_listed_pids:
+            config.setdefault('policies', {}).setdefault(product['id'], {})['enabled'] = False
     inventory['catalog'], inventory['workflow_config'] = catalog, config

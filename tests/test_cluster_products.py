@@ -247,19 +247,76 @@ class ClusterProductTests(unittest.TestCase):
         apply_selection(inventory, second['id'], [o['id'] for o in product_options(second)])
         self.assertEqual(len([r for r in inventory['catalog']['recipes'] if r['enabled']]), 2)
 
-    def test_active_listing_or_paused_craft_prevents_recipe_removal(self):
+    def test_paused_craft_blocks_recipe_removal_until_discarded_but_active_listing_allows_disable(self):
         from craftingexile.workflow import initialize
-        for kind in ('listing', 'craft'):
-            _, inventory, first, products = setup(); initialize(inventory)
-            if kind == 'listing':
-                inventory['workflow']['listings'] = [dict(status='listed', product_id=products[0]['id'])]
-            else:
-                inventory['workflow']['job'] = {'kind': 'craft'}
-                inventory['transfer_session'] = {'assignment': copy.deepcopy(first)}
-            before = copy.deepcopy(inventory)
-            with self.assertRaisesRegex(ValueError, 'paused craft or active listings'):
-                remove_assignment(inventory, first['id'])
-            self.assertEqual(inventory, before)
+        # Active listing in Merchant tab: disabling the recipe is allowed, zeroes targets,
+        # and keeps the product's repricing policy enabled so existing listings keep selling.
+        _, inventory, first, products = setup(); initialize(inventory)
+        inventory['workflow']['listings'] = [dict(status='listed', product_id=products[0]['id'])]
+        remove_assignment(inventory, first['id'])
+        self.assertFalse(next(r for r in inventory['catalog']['recipes'] if r['id'] == first['id'])['enabled'])
+        prod = next(p for p in inventory['catalog']['products'] if p['id'] == products[0]['id'])
+        self.assertEqual((prod['storage_target'], prod['listing_target']), (0, 0))
+        self.assertTrue(inventory['workflow_config']['policies'][products[0]['id']]['enabled'])
+
+        # Paused craft still blocks removal until finished or discarded.
+        _, inventory, first, products = setup(); initialize(inventory)
+        inventory['workflow']['job'] = {'kind': 'craft'}
+        inventory['transfer_session'] = {'assignment': copy.deepcopy(first)}
+        before = copy.deepcopy(inventory)
+        with self.assertRaisesRegex(ValueError, 'paused craft'):
+            remove_assignment(inventory, first['id'])
+        self.assertEqual(inventory, before)
+
+    def test_discard_unfinished_job_clears_stuck_suspended_craft_and_unlocks_recipe_removal(self):
+        import os, tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QApplication
+        from craftingexile.cluster_window import ClusterWindow
+        from craftingexile.workflow import initialize
+
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch('craftingexile.storage.data_path', return_value=root / 'userdata'):
+                win = ClusterWindow(root / 'workflow-data' / 'inventory.json')
+                try:
+                    initialize(win.inventory)
+                    recipe = win.inventory['catalog']['recipes'][0]
+                    recipe['enabled'] = True
+                    win.inventory['workflow']['suspended_craft'] = {'kind': 'craft', 'recipe': recipe['name']}
+                    win.inventory['transfer_session'] = {
+                        'phase': 'parked',
+                        'recipe': recipe['name'],
+                        'assignment': copy.deepcopy(recipe),
+                        'events': [],
+                    }
+                    win.inventory.setdefault('snapshots', {})['3'] = {'state': 'Scan finished', 'records': []}
+                    win.workflow_page.load()
+                    self.assertFalse(win.workflow_page.discard_craft.isHidden())
+                    self.assertTrue(win.workflow_page.discard_craft.isEnabled())
+                    self.assertFalse(win.workflow_page.new_session.isEnabled())
+
+                    # Removing recipe is blocked while suspended craft exists
+                    with self.assertRaisesRegex(ValueError, 'paused craft'):
+                        remove_assignment(win.inventory, recipe['id'])
+
+                    # Discarding clears suspended craft, marks bases tab for rescan, and unlocks removal
+                    self.assertTrue(win.discard_unfinished_job(confirm=False))
+                    self.assertIsNone(win.inventory['workflow']['job'])
+                    self.assertIsNone(win.inventory['workflow']['suspended_craft'])
+                    self.assertEqual(win.inventory['transfer_session']['phase'], 'idle')
+                    self.assertEqual(win.inventory['snapshots']['3']['state'], 'Needs rescan after transfer')
+                    self.assertTrue(win.workflow_page.discard_craft.isHidden())
+                    self.assertTrue(win.workflow_page.new_session.isEnabled())
+
+                    remove_assignment(win.inventory, recipe['id'])
+                    updated = next(r for r in win.inventory['catalog']['recipes'] if r['id'] == recipe['id'])
+                    self.assertFalse(updated['enabled'])
+                finally:
+                    win.close()
 
     def test_ranges_validate_and_enforce_upper_item_level(self):
         value = filters()

@@ -274,7 +274,7 @@ class ClusterOverview(QWidget):
 
 
 class ClusterWindow(WorkflowWindow):
-    DEV_VERSION = '1.4.2-dev'
+    DEV_VERSION = '1.4.3-dev'
 
     def __init__(self, inventory_path, dev=True):
         self._cluster_ready = False
@@ -999,7 +999,7 @@ class ClusterWindow(WorkflowWindow):
 def main(root=None):
     root = Path(root or (Path(sys.executable).parent if getattr(sys, 'frozen', False) else
         os.environ.get('CRAFTINGEXILE_WORKFLOW_ROOT') or
-        Path(__file__).resolve().parents[1] / 'build/cluster-dev-1.4.2'))
+        Path(__file__).resolve().parents[1] / 'build/cluster-dev-1.4.3'))
     os.environ['CRAFTINGEXILE_DATA_DIR'] = str(root / 'userdata')
     app = QApplication(sys.argv)
     theme.load_bundled_fonts()

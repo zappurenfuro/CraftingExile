@@ -14,9 +14,9 @@ Fresh installs start blank with no saved accounts, screen coordinates, or person
 
 ## Download (Windows portable build)
 
-1. Grab `CraftingExile-1.4.2-win64.zip` (and optionally `CraftingExileMonitor-1.0.6-win64.zip`) from [Releases](https://github.com/zappurenfuro/CraftingExile/releases/latest).
+1. Grab `CraftingExile-1.4.3-win64.zip` (and optionally `CraftingExileMonitor-1.0.6-win64.zip`) from [Releases](https://github.com/zappurenfuro/CraftingExile/releases/latest).
 2. Unzip it somewhere writable and keep the `_internal` folder next to the exe.
-3. Run `CraftingExile-1.4.2.exe`.
+3. Run `CraftingExile-1.4.3.exe`.
 
 On first launch the app creates `userdata/` and `workflow-data/` next to the exe. Open **Cluster Workflow** to walk through calibration, or go straight to **Positions** and **Recipe** to configure things manually.
 
@@ -40,13 +40,13 @@ Build a portable folder with PyInstaller:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller
-.\build-onboarding-dev.ps1 -BuildName CraftingExileWorkflow-1.4.2-dev
+.\build-onboarding-dev.ps1 -BuildName CraftingExileWorkflow-1.4.3-dev
 ```
 
 Run the packaged offline checks (no game input):
 
 ```powershell
-.\dist\CraftingExileWorkflow-1.4.2-dev\CraftingExileWorkflow-1.4.2-dev.exe --self-test build\selftest.json
+.\dist\CraftingExileWorkflow-1.4.3-dev\CraftingExileWorkflow-1.4.3-dev.exe --self-test build\selftest.json
 ```
 
 ## Local files and privacy
