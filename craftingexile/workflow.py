@@ -25,7 +25,7 @@ def initialize(state):
     flow = state.setdefault("workflow", {})
     for key,value in dict(status="paused", reason="Ready to configure", phase="idle", job=None,
                           listings=[], sales=[], events=[], craft_events=[], attempts={}, counts={}, crafts=0,
-                          epoch=0, next_check=0, session_id=None).items():
+                          recipe_stats={}, epoch=0, next_check=0, session_id=None).items():
         flow.setdefault(key, copy.deepcopy(value))
     return flow
 

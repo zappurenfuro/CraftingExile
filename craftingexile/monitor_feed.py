@@ -138,6 +138,32 @@ def sales_ledger(state):
     return value
 
 
+def recipe_stats_view(state):
+    """Per-recipe completed craft counts, crafting seconds, and currency totals."""
+    flow = state.get('workflow') or {}
+    raw_stats = flow.get('recipe_stats') or {}
+    recipe_names = {r.get('id'): r.get('name') for r in (state.get('catalog') or {}).get('recipes', [])}
+    rows = []
+    for key, entry in raw_stats.items():
+        if not isinstance(entry, dict):
+            continue
+        crafts = int(entry.get('crafts') or 0)
+        if crafts <= 0:
+            continue
+        rid = str(entry.get('id') or key)
+        rows.append(dict(
+            id=rid,
+            name=str(recipe_names.get(rid) or entry.get('name') or rid),
+            crafts=crafts,
+            seconds=round(max(0.0, float(entry.get('seconds') or 0.0)), 1),
+            counts={str(k): int(v) for k, v in (entry.get('counts') or {}).items() if int(v or 0) > 0},
+            attempts={str(k): int(v) for k, v in (entry.get('attempts') or {}).items() if int(v or 0) > 0},
+            products={str(k): int(v) for k, v in (entry.get('products') or {}).items() if int(v or 0) > 0},
+        ))
+    rows.sort(key=lambda r: (-r['crafts'], r['name'].lower()))
+    return rows
+
+
 def project(state):
     """Explicit display fields only; exclude raw items, images, accounts and config."""
     flow = state['workflow']
@@ -164,6 +190,7 @@ def project(state):
                 recipe=state.get('transfer_session', {}).get('recipe', ''),
                 crafts=flow.get('crafts', 0), counts=dict(flow.get('counts', {})),
                 attempts=dict(flow.get('attempts', {})), stock_notice=flow.get('stock_notice', ''),
+                recipe_stats=recipe_stats_view(state),
                 listings=listings, storage=storage_view(state), sales=sales[-200:], sold_count=len(sales),
                 sales_ledger=sales_ledger(state),
                 recorded_sales={k:format(v, 'f') for k,v in totals.items()},

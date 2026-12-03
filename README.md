@@ -10,13 +10,13 @@ Fresh installs start blank with no saved accounts, screen coordinates, or person
 - **Color themes**: 7 built-in themes switchable from the sidebar and saved per profile (`Swiss Alabaster`, `Nordic Slate Matte`, `Snow Country Frost`, `Snow Country Midnight`, `Obsidian Linear`, `Graphite & Gold`, `Shrine Gate`).
 - **Bundled fonts**: Fraunces, Plus Jakarta Sans, and JetBrains Mono are included locally under `assets/fonts/` so the UI looks consistent offline.
 - **Multiple profiles**: keep separate setups in the `ACTIVE PROFILE` sidebar switcher without overwriting each other.
-- **Stop guards and hotkeys**: `F6` starts, `F7` runs chain craft, `F8` or `Esc` stops. Runs stop automatically if Path of Exile loses focus, the mouse moves, a limit is hit, or item/currency text cannot be read. Includes a compact window mode and an offline replay demo.
+- **Stop guards and hotkeys**: `F6` starts, `F7` runs chain craft, `F8` or `Esc` stops. Runs stop automatically if Path of Exile loses focus, the mouse moves, a limit is hit, or item/currency text cannot be read. Includes a compact window mode, an offline replay demo, and a standalone read-only Monitor (`CraftingExileMonitor`) with per-recipe craft time and currency tracking.
 
 ## Download (Windows portable build)
 
-1. Grab `CraftingExile-1.4.1-win64.zip` from [Releases](https://github.com/zappurenfuro/CraftingExile/releases/latest).
+1. Grab `CraftingExile-1.4.2-win64.zip` (and optionally `CraftingExileMonitor-1.0.6-win64.zip`) from [Releases](https://github.com/zappurenfuro/CraftingExile/releases/latest).
 2. Unzip it somewhere writable and keep the `_internal` folder next to the exe.
-3. Run `CraftingExile-1.4.1.exe`.
+3. Run `CraftingExile-1.4.2.exe`.
 
 On first launch the app creates `userdata/` and `workflow-data/` next to the exe. Open **Cluster Workflow** to walk through calibration, or go straight to **Positions** and **Recipe** to configure things manually.
 
@@ -40,13 +40,13 @@ Build a portable folder with PyInstaller:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller
-.\build-onboarding-dev.ps1 -BuildName CraftingExileWorkflow-1.4.1-dev
+.\build-onboarding-dev.ps1 -BuildName CraftingExileWorkflow-1.4.2-dev
 ```
 
 Run the packaged offline checks (no game input):
 
 ```powershell
-.\dist\CraftingExileWorkflow-1.4.1-dev\CraftingExileWorkflow-1.4.1-dev.exe --self-test build\selftest.json
+.\dist\CraftingExileWorkflow-1.4.2-dev\CraftingExileWorkflow-1.4.2-dev.exe --self-test build\selftest.json
 ```
 
 ## Local files and privacy

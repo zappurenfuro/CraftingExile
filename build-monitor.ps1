@@ -1,4 +1,4 @@
-param([string]$BuildName = 'CraftingExileMonitor-1.0.5')
+param([string]$BuildName = 'CraftingExileMonitor-1.0.6')
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 if ($BuildName -notmatch '^CraftingExileMonitor-[0-9.]+$') { throw 'Invalid monitor build name' }
@@ -14,4 +14,8 @@ try {
     & $pythonExe -m PyInstaller --noconfirm --clean --windowed --onedir --name $BuildName --icon $icon --add-data "$icon;assets" --workpath build\monitor-package --specpath build\monitor-spec monitor_release.py
     if ($LASTEXITCODE -ne 0) { throw 'Monitor build failed' }
 } finally { $env:PATH = $previousBuildPath }
-Copy-Item -LiteralPath MONITOR.md -Destination "dist\$BuildName\README.md"
+if (Test-Path -LiteralPath MONITOR.md) {
+    Copy-Item -LiteralPath MONITOR.md -Destination "dist\$BuildName\README.md"
+} elseif (Test-Path -LiteralPath README.md) {
+    Copy-Item -LiteralPath README.md -Destination "dist\$BuildName\README.md"
+}

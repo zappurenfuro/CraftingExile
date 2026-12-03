@@ -1,7 +1,7 @@
 """Isolated Cluster Workflow development build.
 
 Builds start fresh unless profile preservation was explicitly requested. Profiles
-live beside the executable, or under build/cluster-dev-1.4.1 from source.
+live beside the executable, or under build/cluster-dev-1.4.2 from source.
 """
 import argparse
 from pathlib import Path

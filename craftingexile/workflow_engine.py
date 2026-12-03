@@ -511,13 +511,17 @@ class WorkflowEngine:
         if session['phase']=='staged':
             self.step('Crafting '+session['recipe'])
             crafting_started=self.perf.now()
+            slice_clock_start=self.clock()
             self.live.stash(); self.live.select('currency')
             previous={name:copy.deepcopy(self.flow[name]) for name in ('attempts','counts')}
+            prev_job={name:copy.deepcopy(job.get('craft_'+name,{})) for name in ('attempts','counts')}
             def save(current):
                 craft=current['transfer_session'].get('craft',{})
                 for name in previous:
                     self.flow[name]={k:previous[name].get(k,0)+craft.get(name,{}).get(k,0)
                                      for k in set(previous[name])|set(craft.get(name,{}))}
+                    job['craft_'+name]={k:prev_job[name].get(k,0)+craft.get(name,{}).get(k,0)
+                                        for k in set(prev_job[name])|set(craft.get(name,{}))}
                 self.persist(current)
             def craft_event(event):
                 if event['type']=='log':
@@ -525,8 +529,12 @@ class WorkflowEngine:
                     # listing, sale and price events out of the durable log.
                     (log_detail if event.get('detail') else log)(self.state,event['message'])
                     self.emit(event['message'])
-            result=self.live.craft(self.remaining(),save,craft_event,
-                                   yield_check=self.price_gate)
+            try:
+                result=self.live.craft(self.remaining(),save,craft_event,
+                                       yield_check=self.price_gate)
+            finally:
+                elapsed=max(0.0,float(self.clock()-slice_clock_start))
+                job['craft_seconds']=round(float(job.get('craft_seconds',0.0))+elapsed,3)
             save(self.state)
             self.perf.since('phase.craft.'+str(result.get('status')),crafting_started)
             if result['status']=='yielded':
@@ -548,6 +556,31 @@ class WorkflowEngine:
     def _count_craft(self,job,session):
         self.flow['crafts']+=1; job['counted']=True
         recipe_id=session.get('assignment',{}).get('id')
+        recipe_name=session.get('recipe') or session.get('assignment',{}).get('name') or str(recipe_id or 'Unknown')
+        stats_key=str(recipe_id or recipe_name)
+        stats=self.flow.setdefault('recipe_stats',{}).setdefault(
+            stats_key,
+            dict(id=recipe_id or stats_key,name=recipe_name,crafts=0,seconds=0.0,counts={},attempts={},products={}),
+        )
+        stats['name']=recipe_name
+        stats['crafts']=int(stats.get('crafts',0))+1
+        stats['seconds']=round(float(stats.get('seconds',0.0))+max(0.0,float(job.get('craft_seconds',0.0))),2)
+        for field in ('counts','attempts'):
+            target=stats.setdefault(field,{})
+            for currency,used in (job.get('craft_'+field) or {}).items():
+                if used:
+                    target[currency]=int(target.get(currency,0))+int(used)
+        product_name=((session.get('craft') or {}).get('product') or {}).get('name')
+        if not product_name:
+            raw=session.get('raw') or ''
+            if raw:
+                from .merchant import classify
+                hit=classify(raw,self.state['catalog'])
+                if hit.get('kind')=='Product':
+                    product_name=hit.get('product_name')
+        if product_name:
+            prods=stats.setdefault('products',{})
+            prods[product_name]=int(prods.get(product_name,0))+1
         if recipe_id:
             self.flow['refill_turn']=self.flow.get('refill_turn',0)+1
             self.flow.setdefault('refill_served',{})[recipe_id]=self.flow['refill_turn']

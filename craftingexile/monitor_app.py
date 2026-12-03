@@ -561,6 +561,14 @@ class MonitorWindow(QMainWindow):
         self.currency = self.table(['Currency', 'Confirmed used', 'Attempted'], 32, self.tabs, 'Currency')
         self.currency.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.align_header(self.currency, (1, 2))
+        self.recipe_costs = self.table(
+            ['Recipe', 'Crafts', 'Avg time', 'Alts/craft', 'Augs/craft', 'Reg/craft', 'Scour/craft', 'Ex/craft', 'Orbs/craft'],
+            32, self.tabs, 'By recipe',
+        )
+        self.recipe_costs.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        for col in range(1, 9):
+            self.recipe_costs.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeToContents)
+        self.align_header(self.recipe_costs, tuple(range(1, 9)))
         self.tabs.setMinimumHeight(260)
         work_box.addWidget(self.tabs)
         page.addWidget(work)
@@ -662,6 +670,72 @@ class MonitorWindow(QMainWindow):
         checked = storage.get('checked')
         self.storage_meta.setText('Last scan ' + local_time(checked) if checked else '')
 
+    @staticmethod
+    def _format_duration(seconds):
+        seconds = max(0.0, float(seconds or 0.0))
+        if seconds < 60:
+            return f'{seconds:.0f}s'
+        mins = seconds / 60.0
+        if mins < 60:
+            return f'{mins:.1f}m'
+        return f'{mins / 60.0:.1f}h'
+
+    def show_recipe_costs(self, recipe_stats):
+        right = Qt.AlignRight | Qt.AlignVCenter; left = Qt.AlignLeft | Qt.AlignVCenter
+        if not isinstance(recipe_stats, list) or not recipe_stats:
+            note = 'Per-recipe currency and craft time appear here after the next completed craft'
+            self.rows(self.recipe_costs, [[note] + [''] * 8], [[(MUTED, UI, 13, left)] + [None] * 8])
+            return
+        rows, styles, tips = [], [], []
+        for entry in recipe_stats:
+            crafts = int(entry.get('crafts') or 0)
+            if crafts <= 0:
+                continue
+            c = entry.get('counts') or {}
+            secs = float(entry.get('seconds') or 0.0)
+            tot_orbs = sum(int(v or 0) for v in c.values())
+            avg = lambda k: f"{int(c.get(k, 0)) / crafts:.1f}" if c.get(k, 0) else '-'
+            rows.append([
+                str(entry.get('name') or entry.get('id') or 'Recipe'),
+                f'{crafts:,}',
+                self._format_duration(secs / crafts) if secs > 0 else '-',
+                avg('alteration'),
+                avg('augmentation'),
+                avg('regal'),
+                avg('scouring'),
+                avg('exalted'),
+                f'{tot_orbs / crafts:.1f}' if tot_orbs else '-',
+            ])
+            styles.append([
+                (TEXT, UI, 13, left),
+                (TEXT, MONO, 12, right),
+                (TEXT2, MONO, 12, right),
+                (CHAOS if c.get('alteration') else MUTED, MONO, 12, right),
+                (TEXT2 if c.get('augmentation') else MUTED, MONO, 12, right),
+                (TEXT2 if c.get('regal') else MUTED, MONO, 12, right),
+                (TEXT2 if c.get('scouring') else MUTED, MONO, 12, right),
+                (DIVINE if c.get('exalted') else MUTED, MONO, 12, right),
+                (TEXT if tot_orbs else MUTED, MONO, 12, right),
+            ])
+            totals_txt = ', '.join(f"{k.title()}: {int(v):,}" for k, v in sorted(c.items(), key=lambda x: -int(x[1])))
+            prods = entry.get('products') or {}
+            hits_txt = ', '.join(f"{k} ({int(v)}x)" for k, v in sorted(prods.items(), key=lambda x: -int(x[1])))
+            tip = f"{entry.get('name', '')}\nCompleted: {crafts:,} · Craft time: {self._format_duration(secs)}"
+            if totals_txt:
+                tip += f"\nTotals: {totals_txt}"
+            if hits_txt:
+                tip += f"\nCrafted hits: {hits_txt}"
+            tips.append(tip)
+        if not rows:
+            note = 'Per-recipe currency and craft time appear here after the next completed craft'
+            self.rows(self.recipe_costs, [[note] + [''] * 8], [[(MUTED, UI, 13, left)] + [None] * 8])
+            return
+        self.rows(self.recipe_costs, rows, styles)
+        for r, tip in enumerate(tips):
+            item = self.recipe_costs.item(r, 0)
+            if item:
+                item.setToolTip(tip)
+
     def refresh(self):
         read_error = False
         try:
@@ -725,6 +799,7 @@ class MonitorWindow(QMainWindow):
         keys = sorted(set(counts) | set(attempts))
         self.rows(self.currency, [[k.replace('_', ' ').title(), f'{counts.get(k, 0):,}', f'{attempts.get(k, 0):,}'] for k in keys],
                   [[(TEXT, UI, 13, left), (TEXT, MONO, 12, right), (TEXT2, MONO, 12, right)] for _ in keys])
+        self.show_recipe_costs(flow.get('recipe_stats'))
         profile = str(self.payload.get('profile') or '').strip()
         parts = [str(self.payload.get('source_build', 'Duo'))]
         if profile: parts.append(profile)

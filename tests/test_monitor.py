@@ -161,5 +161,54 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(window.listings.item(0,3).text(),'Feed unavailable')
             window.close()
 
+    def test_recipe_stats_projection_and_monitor_table(self):
+        from PySide6.QtWidgets import QApplication
+        from craftingexile.monitor_app import MonitorWindow
+        from craftingexile.workflow_engine import WorkflowEngine
+        import threading, time
+
+        state = fixture()
+        state['catalog']['recipes'] = [{'id': 'rec-1', 'name': 'Crit Cluster'}]
+        engine = WorkflowEngine(state, live=None, market=None, persist=lambda s: None,
+                                stop=threading.Event(), emit=lambda m: None)
+        job1 = dict(kind='craft', craft_counts={'alteration': 120, 'augmentation': 30, 'regal': 6, 'scouring': 5, 'exalted': 3},
+                    craft_attempts={'alteration': 120, 'augmentation': 30, 'regal': 6, 'scouring': 5, 'exalted': 3},
+                    craft_seconds=90.0)
+        session1 = dict(recipe='Crit Cluster', assignment={'id': 'rec-1', 'name': 'Crit Cluster'},
+                        craft={'product': {'name': 'Pressure Points + Quick Getaway'}})
+        engine._count_craft(job1, session1)
+
+        job2 = dict(kind='craft', craft_counts={'alteration': 80, 'augmentation': 20, 'regal': 4, 'scouring': 3, 'exalted': 1},
+                    craft_attempts={'alteration': 80, 'augmentation': 20, 'regal': 4, 'scouring': 3, 'exalted': 1},
+                    craft_seconds=150.0)
+        session2 = dict(recipe='Crit Cluster', assignment={'id': 'rec-1', 'name': 'Crit Cluster'},
+                        craft={'product': {'name': 'Pressure Points + Overwhelming Malice'}})
+        engine._count_craft(job2, session2)
+
+        projected = project(state)
+        self.assertEqual(len(projected['recipe_stats']), 1)
+        rs = projected['recipe_stats'][0]
+        self.assertEqual(rs['name'], 'Crit Cluster')
+        self.assertEqual(rs['crafts'], 2)
+        self.assertEqual(rs['seconds'], 240.0)
+        self.assertEqual(rs['counts']['alteration'], 200)
+        self.assertEqual(rs['counts']['exalted'], 4)
+        self.assertEqual(rs['products']['Pressure Points + Quick Getaway'], 1)
+        self.assertEqual(rs['products']['Pressure Points + Overwhelming Malice'], 1)
+
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as folder:
+            feed = Path(folder) / 'status.json'
+            payload = dict(schema=1, published_at=time.time(), workflow_running=True, workflow=projected, error='')
+            Publisher(feed).publish(payload)
+            window = MonitorWindow(feed); window.timer.stop()
+            self.assertEqual(window.recipe_costs.rowCount(), 1)
+            row = [window.recipe_costs.item(0, c).text() for c in range(9)]
+            self.assertEqual(row, ['Crit Cluster', '2', '2.0m', '100.0', '25.0', '5.0', '4.0', '2.0', '136.0'])
+            tip = window.recipe_costs.item(0, 0).toolTip()
+            self.assertIn('Alteration: 200', tip)
+            self.assertIn('Pressure Points + Overwhelming Malice (1x)', tip)
+            window.close()
+
 
 if __name__=='__main__': unittest.main()
