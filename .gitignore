@@ -1,0 +1,67 @@
+# Personal recipes (keep only the example preset in assets/basic_presets.json)
+recipes/
+*.recipe.json
+
+# Runtime state, profiles, and logs
+userdata/
+workflow-data/
+inventory-data/
+profiles/
+monitor/
+logs/
+*.log
+*.jsonl
+state.json
+inventory.json
+manifest.json
+config.json
+*.invalid.json
+
+# Local captures and scratch notes
+research/
+captures/
+screenshots/
+monitor-*-preview.png
+tools/
+AGENTS.md
+DEV-BUILD.md
+INVENTORY-DEV.md
+MONITOR.md
+PRODUCT.md
+WORKFLOW.md
+install-cluster.ps1
+install-workflow-*.ps1
+Launch Crafting Exile.cmd
+
+# Env and secrets
+.env
+.env.*
+*.env
+*.key
+*.pem
+secrets.*
+
+# Python and build outputs
+.venv/
+venv/
+.tools/
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.spec
+*.zip
+*.7z
+*.tar.gz
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS and editor
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+*.tmp
+*.bak

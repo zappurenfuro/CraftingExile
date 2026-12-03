@@ -1,0 +1,5 @@
+Bundled Open-Source Fonts (SIL Open Font License 1.1)
+
+- Fraunces (Undercase Type) - SIL Open Font License 1.1
+- Plus Jakarta Sans (Tokotype) - SIL Open Font License 1.1
+- JetBrains Mono (JetBrains s.r.o.) - SIL Open Font License 1.1

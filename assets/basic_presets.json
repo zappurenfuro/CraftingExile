@@ -1,0 +1,32 @@
+{
+  "MIN LIFE": {
+    "comboBox_basicCraft": 0,
+    "tableWidget_basic": [],
+    "tableWidget": [
+      [
+        "1 Added Passive Skill is Blessed Rebirth",
+        "",
+        "",
+        "1",
+        "P"
+      ],
+      [
+        "1 Added Passive Skill is Life from Death",
+        "",
+        "",
+        "1",
+        "P"
+      ]
+    ],
+    "totalWeightInput": "1",
+    "lineEdit_25": "0",
+    "lineEdit_26": "0",
+    "craftsearchLine": "life fr",
+    "checkBox_29": false,
+    "auguse_checkbox": true,
+    "checkBox_26": false,
+    "checkBox_exalbasic": false,
+    "checkBox_annulbasic": false,
+    "basic_radioButton": true
+  }
+}

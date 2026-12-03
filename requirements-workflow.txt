@@ -1,0 +1,8 @@
+-r requirements.txt
+winrt-Windows.Media.Ocr==4!10.0.28000.2957
+winrt-Windows.Graphics.Imaging==4!10.0.28000.2957
+winrt-Windows.Storage.Streams==4!10.0.28000.2957
+winrt-Windows.Globalization==4!10.0.28000.2957
+dxcam==0.3.0
+numpy==2.5.5
+comtypes==1.5.0
