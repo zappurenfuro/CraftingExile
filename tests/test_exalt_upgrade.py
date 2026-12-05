@@ -14,6 +14,8 @@ from craftingexile.inventory_craft import product_decision
 from craftingexile.storage import import_recipe
 
 RECIPE_FILE = Path(__file__).resolve().parents[1] / 'recipes' / 'Large Attack Dual Wield - FtF + QaD (3 notables).json'
+# recipes/ is local (gitignored); these tests need the user's saved recipe.
+NEEDS_RECIPE = unittest.skipUnless(RECIPE_FILE.exists(), 'local recipe file not present')
 FAMILY = '12% increased Attack Damage while Dual Wielding'
 NOTABLE = '1 Added Passive Skill is '
 JUNK_S = ('Added Small Passive Skills also grant: +3% to Fire Resistance',
@@ -44,6 +46,7 @@ def action(prefixes, suffixes, recipe):
     return decide(parse_item(jewel(prefixes, suffixes)), recipe)
 
 
+@NEEDS_RECIPE
 class ExaltUpgradeDecisionTests(unittest.TestCase):
     def test_two_notables_with_open_suffix_exalt_when_enabled(self):
         decision = action(BOTH, [], fallback_recipe())
@@ -80,6 +83,7 @@ class ExaltUpgradeDecisionTests(unittest.TestCase):
         self.assertFalse(import_recipe(fallback_recipe(upgrade=False))['exalt_upgrade'])
 
 
+@NEEDS_RECIPE
 class ExaltUpgradeProductTests(unittest.TestCase):
     def setUp(self):
         state, self.inventory = {}, {}
