@@ -4,10 +4,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-_spec = importlib.util.spec_from_file_location(
-    'verify_workflow_install', Path(__file__).resolve().parents[1] / 'tools' / 'verify_workflow_install.py')
-verifier = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(verifier)
+# tools/ is local (gitignored): the Duo install verifier is not published.
+VERIFIER = Path(__file__).resolve().parents[1] / 'tools' / 'verify_workflow_install.py'
+verifier = None
+if VERIFIER.exists():
+    _spec = importlib.util.spec_from_file_location('verify_workflow_install', VERIFIER)
+    verifier = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(verifier)
 
 
 def install(root, inventory, user=None):
@@ -22,6 +25,7 @@ def journal(**flow):
             'workflow': dict(status='paused', crafts=3, listings=[{'id': 'a'}], sales=[], events=[], **flow)}
 
 
+@unittest.skipUnless(verifier, 'local tools/verify_workflow_install.py not present')
 class InstallVerifierTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)

@@ -5,7 +5,9 @@ from pathlib import Path
 
 from craftingexile.workflow_setup import setup_steps, progress, flow_counts
 
+# A real calibrated journal kept only in the local build folder; never committed.
 SEED = Path(__file__).resolve().parents[1] / 'build/workflow-seed/workflow-data/inventory.json'
+NEEDS_SEED = unittest.skipUnless(SEED.exists(), 'local workflow seed journal not present')
 
 
 def blank():
@@ -54,15 +56,23 @@ class SetupChecklistTests(unittest.TestCase):
                     if s['key'] == 'currency')
         self.assertTrue(step['done']); self.assertEqual(step['detail'], '1 of 2 currencies placed')
 
-    def test_reading_the_checklist_never_changes_setup_or_journal(self):
+    def assert_read_only(self, state):
         from craftingexile.workflow import initialize
-        state = json.loads(SEED.read_text(encoding='utf-8'))
         initialize(state)  # The window does this at startup; only defaults are added.
         before = copy.deepcopy(state)
         setup_steps(state); flow_counts(state)
         for key in ('grid', 'empty_reference', 'catalog', 'refill_tabs', 'merchant', 'transfer_setup', 'workflow'):
             self.assertEqual(state.get(key), before.get(key))
 
+    def test_reading_the_checklist_never_changes_a_test_setup(self):
+        from test_workflow import state
+        self.assert_read_only(state())
+
+    @NEEDS_SEED
+    def test_reading_the_checklist_never_changes_setup_or_journal(self):
+        self.assert_read_only(json.loads(SEED.read_text(encoding='utf-8')))
+
+    @NEEDS_SEED
     def test_a_calibrated_setup_shows_screen_and_craft_steps_done(self):
         steps = {s['key']: s for s in setup_steps(json.loads(SEED.read_text(encoding='utf-8')))}
         for key in ('grid', 'empty', 'cell', 'currency', 'products', 'recipes', 'tabs', 'check', 'merchant'):

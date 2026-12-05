@@ -6,7 +6,7 @@ from craftingexile.core import decide, evaluate, parse_item
 from craftingexile.runner import ReplayBackend, run_craft
 
 
-FIXTURE = Path(__file__).resolve().parents[1] / "research" / "fixtures" / "life-from-death-user.txt"
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "life-from-death-user.txt"
 LIFE = "1 Added Passive Skill is Life from Death"
 BLESSED = "1 Added Passive Skill is Blessed Rebirth"
 RULES = [

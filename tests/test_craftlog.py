@@ -5,7 +5,7 @@ from craftingexile.runner import ReplayBackend, run_craft
 from craftingexile.core import parse_item
 from craftingexile.craftlog import matching_snapshot, roll_log_lines
 
-EXACT = (Path(__file__).resolve().parents[1] / "research/fixtures/life-from-death-user.txt").read_text(encoding="utf-8")
+EXACT = (Path(__file__).resolve().parent / "fixtures/life-from-death-user.txt").read_text(encoding="utf-8")
 RULE = {"text":"1 Added Passive Skill is Life from Death","weight":1,"affix":"P"}
 RECIPE = {"mode":"basic","method":"alteration","rules":[RULE],"target_weight":1,"use_augment":False}
 
