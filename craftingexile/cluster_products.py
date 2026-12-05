@@ -181,12 +181,19 @@ def product_options(assignment_or_recipe):
     capacity = 1 if final['rarity'] == 'Magic' else 2
     max_notables = {'Small Cluster Jewel': 1, 'Medium Cluster Jewel': 2, 'Large Cluster Jewel': 3}.get(base, 3)
     max_notables = min(max_notables, 2 * capacity)
+    groups = list(dict.fromkeys(str(r.get('group', 1)) for r in final['rules']))
+    def complete_groups(keys):
+        return frozenset(group for group in groups if all(text_key(r['text']) in keys
+                         for r in final['rules'] if str(r.get('group', 1)) == group))
     options, accepted = [], []
     for count in range(1, min(len(names), max_notables) + 1):
         for combination in itertools.combinations(names, count):
             selected = set(combination)
             selected_keys = {text_key(text) for text in selected}
-            if any(previous <= selected for previous in accepted):
+            # In group mode a larger combination that completes another result
+            # group (FtF + QaD + Martial Prowess over FtF + QaD) is its own product.
+            complete = complete_groups(selected_keys) if final['use_groups'] else frozenset()
+            if any(previous <= selected and complete <= done for previous, done in accepted):
                 continue
             representatives = [next(r for r in rows if r['text'] == name) for name in combination]
             if any(sum(r['affix'] == affix for r in representatives) > capacity for affix in ('P', 'S')):
@@ -199,9 +206,6 @@ def product_options(assignment_or_recipe):
             # item. Do not turn tier alternatives into an unintended AND rule.
             required = [copy.deepcopy(r) for r in final['rules'] if text_key(r['text']) in selected_keys]
             if final['use_groups']:
-                groups = list(dict.fromkeys(str(r.get('group', 1)) for r in final['rules']))
-                complete = {group for group in groups if all(text_key(r['text']) in selected_keys
-                            for r in final['rules'] if str(r.get('group', 1)) == group)}
                 required = [copy.deepcopy(r) for r in final['rules'] if str(r.get('group', 1)) in complete]
             notables = [text.removeprefix(NOTABLE_PREFIX) for text in combination]
             token = _digest(dict(notables=notables, rules=required, final=final))
@@ -211,7 +215,7 @@ def product_options(assignment_or_recipe):
                                 selection_conditions=dict(rules=copy.deepcopy(required), target=final['target'],
                                                           use_groups=final['use_groups']),
                                 note='Matches the recipe. Base compatibility depends on the chosen enchantment and item level.'))
-            accepted.append(selected)
+            accepted.append((selected, complete))
     if not options:
         raise ValueError('No final notable combination fits this cluster size and recipe. '
                          'Check the final weights, prefix/suffix limits, and conditions')

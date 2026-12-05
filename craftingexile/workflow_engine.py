@@ -8,7 +8,7 @@ from .inventory import tab_role
 
 from .workflow import (initialize, log, log_detail, settings_issues, reconcile, listing_candidates, record_listing,
                        direct_listing_cell)
-from .workflow_schedule import due_listings, next_wake, checked, deadline
+from .workflow_schedule import due_listings, next_wake, checked, deadline, defer_locked
 from .workflow_market import (merchant_price_action as price_action, money, MarketUnavailable, HumanVerification,
                               RateLimited, NoCompetingOffers, PriceCheckDeferred, ExchangeRateUnavailable,
                               AwakenedUnavailable)
@@ -18,7 +18,7 @@ from .inventory_transfer import new_session
 from .inventory_craft import pin_assignment
 from .merchant_listing import (new_listing, listing_from_inventory, merchant_price_spec as price_spec, item_fingerprint,
                                PriceVerificationError)
-from .workflow_vision import ObservationError, ListingGone
+from .workflow_vision import ObservationError, ListingGone, ListingLocked
 from .workflow_perf import perf_of, publish
 from .windows import BackendError, CraftCancelled
 
@@ -376,6 +376,8 @@ class WorkflowEngine:
             try: return self._run_job()
             except ListingGone as gone:
                 return self._listing_gone(gone)
+            except ListingLocked as locked:
+                return self._listing_locked(locked)
             except (BackendError,ObservationError) as exc:
                 if isinstance(exc,(CraftCancelled,PriceVerificationError)) or self.stop.is_set() or attempt: raise
                 # Transfer intent is durable. A failed pickup/placement may
@@ -411,6 +413,31 @@ class WorkflowEngine:
             session['phase']='sold'
             log(self.state,session['product_name']+' sold before its price update; no price change needed')
         self.perf.count('workflow.fallback.listing_gone')
+        self.finish_job()
+
+    def _listing_locked(self,locked):
+        """Fallback: the game refused to open a listing's price dialog while the
+        listing is still in its cell (locked, for example in an active trade).
+        Nothing was moved. Defer this one price edit on its journal row and
+        retry it LOCKED_RETRY later (again after each further failure); all
+        other work carries on. A new listing that fails this way still stops."""
+        job=self.flow.get('job') or {}
+        if job.get('kind')!='reprice': raise locked
+        session=self.state['merchant_listing']
+        dest=session.get('destination') or {}
+        rows=[x for x in self.flow['listings'] if x['status'] in ('listed','missing')
+              and x['fingerprint']==session['fingerprint']]
+        listing=next((x for x in rows if x['cell']==[dest.get('row'),dest.get('column')]),rows[0] if rows else None)
+        session['phase']='deferred'
+        self.perf.count('workflow.fallback.listing_locked')
+        if listing is None:
+            log(self.state,str(locked)+'. The listing is no longer recorded; its price is checked again after the next Merchant scan')
+            self._merchant_checked=None
+        else:
+            retry=defer_locked(listing,self.clock(),session.get('price'),str(locked))
+            minutes=int(retry['next']-retry['failed'])//60
+            log(self.state,f"{locked}. Price update deferred; retrying in {minutes} min (attempt {retry['attempts']}). Other work continues",
+                listing=listing['id'],retry_at=retry['next'],attempts=retry['attempts'])
         self.finish_job()
 
     def _run_job(self):
@@ -871,6 +898,7 @@ class WorkflowEngine:
                 self.persist(self.state); self.run_job()
                 outcome=self.state['merchant_listing'].get('phase')
                 if outcome=='skipped': continue  # Moved: checked again from its new cell.
+                if outcome=='deferred': continue  # Locked: retried on its own timer.
                 if outcome=='sold':
                     checked(listing,self.clock(),'Sold before its price update'); self.persist(self.state); continue
             checked(listing,self.clock(),('Updated: '+str(amount)+' '+policy['currency']) if amount else 'Kept price: '+old['amount']+' '+old['currency'])

@@ -1,5 +1,5 @@
 param(
-    [string]$BuildName = 'CraftingExileWorkflow-1.4.3-dev',
+    [string]$BuildName = 'CraftingExileWorkflow-1.4.5-dev',
     [string]$PreserveProfileFrom = ''
 )
 $ErrorActionPreference = 'Stop'

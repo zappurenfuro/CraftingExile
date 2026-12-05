@@ -47,7 +47,8 @@ def default_recipe():
             "rare_rules": [], "group_rules": [], "weight_rules": [], "target_weight": 1, "magic_target_weight": 1,
             "rare_target_weight": 1, "use_groups": False, "regal_group": False,
             "use_augment": True, "always_augment": False, "aug_before_regal": False, "allow_scour": False,
-            "exalt": False, "exalt_min": 1, "exalt_affix": "any", "annul": False, "annul_min": 1}
+            "exalt": False, "exalt_min": 1, "exalt_affix": "any", "exalt_upgrade": False,
+            "annul": False, "annul_min": 1}
 
 
 def default_state():

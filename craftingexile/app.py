@@ -528,6 +528,7 @@ class MainWindow(QMainWindow):
         r=default_recipe();r.update(mode=self.current_mode,method=self.method.currentData(),rules=self.basic_table.rules(),magic_rules=self.magic_table.rules(),rare_rules=self.rare_table.rules(),group_rules=self.group_table.rules(),target_weight=self.target.value(),magic_target_weight=self.target.value(),rare_target_weight=self.rare_target.value(),use_groups=self.group_check.isChecked(),regal_group=self.group_check.isChecked(),use_augment=self.augment.isChecked(),always_augment=self.always_augment.isChecked(),aug_before_regal=self.aug_before.isChecked(),allow_scour=self.allow_scour.isChecked(),exalt=self.exalt.isChecked(),exalt_min=self.exalt_min.value(),annul=self.annul.isChecked(),annul_min=self.annul_min.value())
         r["weight_rules"]=self.basic_weight_table.rules()
         r["exalt_affix"]=self.exalt_affix.currentData()
+        r["exalt_upgrade"]=self.exalt_upgrade.isChecked()
         if self.current_mode=="regal":r["method"]="alteration"
         return r
 
@@ -541,7 +542,7 @@ class MainWindow(QMainWindow):
         self.exalt_affix.setCurrentIndex(max(0,self.exalt_affix.findData(r.get("exalt_affix","any"))))
         self.target.setValue(float(r.get("magic_target_weight" if r.get("mode")=="regal" else "target_weight",1)))
         self.rare_target.setValue(float(r.get("rare_target_weight",1)));self.exalt_min.setValue(float(r.get("exalt_min",0)));self.annul_min.setValue(float(r.get("annul_min",0)))
-        for w,key in [(self.group_check,"regal_group" if r.get("mode")=="regal" else "use_groups"),(self.augment,"use_augment"),(self.always_augment,"always_augment"),(self.aug_before,"aug_before_regal"),(self.allow_scour,"allow_scour"),(self.exalt,"exalt"),(self.annul,"annul")]:w.setChecked(bool(r.get(key,False)))
+        for w,key in [(self.group_check,"regal_group" if r.get("mode")=="regal" else "use_groups"),(self.augment,"use_augment"),(self.always_augment,"always_augment"),(self.aug_before,"aug_before_regal"),(self.allow_scour,"allow_scour"),(self.exalt,"exalt"),(self.annul,"annul"),(self.exalt_upgrade,"exalt_upgrade")]:w.setChecked(bool(r.get(key,False)))
         self.switch_mode(r.get("mode","basic"));self.loading=False
 
     def refresh_presets(self):

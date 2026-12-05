@@ -69,6 +69,9 @@ class Evaluation:
 class Decision:
     action: str
     reason: str
+    # An Exalt on an item that already meets a final group. Product checks
+    # must let it run instead of accepting the smaller product early.
+    keeps_result: bool = False
 
 
 def _clean(text: str) -> str:
@@ -413,6 +416,44 @@ def _exalt_slot_open(item: Item, recipe: dict) -> bool:
     return item.prefix_count < item.max_prefixes or item.suffix_count < item.max_suffixes
 
 
+def _fuller_group_reachable(item: Item, rules: list[dict]) -> bool:
+    """An unmet group that contains every row of a largest met group, whose missing
+    rows fit the item's open prefix/suffix slots."""
+    groups: dict[str, list[tuple[bool, dict]]] = {}
+    for rule in rules:
+        try:
+            matched = _rule_match(item, rule)
+        except (ValueError, TypeError):
+            matched = False
+        groups.setdefault(str(rule.get("group", 1)), []).append((matched, rule))
+    met = [{_rule_identity(r) for _, r in rows} for rows in groups.values() if all(ok for ok, _ in rows)]
+    # Only the largest met groups count: FtF + QaD + Martial Prowess is finished
+    # even though FtF + QaD + Heavy Hitter also contains its FtF + QaD part.
+    met = [m for m in met if not any(m < other for other in met)]
+    open_p = max(0, item.max_prefixes - item.prefix_count)
+    open_s = max(0, item.max_suffixes - item.suffix_count)
+    for rows in groups.values():
+        identities = {_rule_identity(r) for _, r in rows}
+        if all(ok for ok, _ in rows) or not any(m < identities for m in met):
+            continue
+        missing = [_effective_affix(r) for ok, r in rows if not ok]
+        if "I" in missing:
+            continue
+        if missing.count("P") <= open_p and missing.count("S") <= open_s and len(missing) <= open_p + open_s:
+            return True
+    return False
+
+
+def _upgrade_exalt(item: Item, recipe: dict) -> bool:
+    """Opt-in: Exalt a rare that meets a result group while a fuller group can still roll."""
+    if not (recipe.get("exalt") and recipe.get("exalt_upgrade") and recipe.get("regal_group")):
+        return False
+    if item.corrupted or not _exalt_slot_open(item, recipe):
+        return False
+    weight = evaluate(item, recipe.get("rare_rules", [])).weight
+    return weight >= _number(recipe.get("exalt_min", 0)) and _fuller_group_reachable(item, recipe.get("group_rules", []))
+
+
 def decide(item: Item, recipe: dict, context: dict | None = None) -> Decision:
     """Return one action; the caller must read fresh item text after every action."""
     errors = validate_recipe(recipe)
@@ -429,6 +470,8 @@ def decide(item: Item, recipe: dict, context: dict | None = None) -> Decision:
         target = recipe.get("rare_target_weight", 1) if item.rarity == "Rare" else recipe.get("magic_target_weight", 1)
         evaluation = evaluate(item, rules, target, group_final)
         if item.rarity == "Rare" and evaluation.matched:
+            if group_final and _upgrade_exalt(item, recipe):
+                return Decision("exalted", "Result group met; exalting toward a fuller group. The item is kept if it misses.", True)
             return Decision("success", "Rare item meets the final conditions.")
     else:
         rules = recipe["rules"]

@@ -16,7 +16,7 @@ from .inventory_catalog import match_item
 from .merchant import merchant_grid, verify_identity, pair, new_snapshot, classify
 from .merchant_listing import (ListingChecks, transfer_one, record_event, verify_price,
                                item_fingerprint, merchant_price_spec)
-from .workflow_vision import read_image, scaled_words, text_point, text_box, normalized, empty_interior, label_matches, ObservationError, ListingGone
+from .workflow_vision import read_image, scaled_words, text_point, text_box, normalized, empty_interior, label_matches, ObservationError, ListingGone, ListingLocked
 from .windows import WindowsBackend, BackendError, ClipboardReadTimeout, key_pressed, _api
 from .workflow_actions import input_settings,click_point,wait_action,craft_timing_override
 from .workflow_price_input import price_field_text
@@ -631,7 +631,31 @@ class LiveWorkflow(LiveRefill):
             if item_fingerprint(raw)!=session['fingerprint']: raise BackendError('Listing changed before repricing')
             record_event(self.state,persist,'dialog_pending','Opening the verified listing price')
             reader.click_once(session['destination']['point'],'right')
+            if self.modal_layout(reader,session) is None:
+                self.locked_listing_check(reader,session,persist)
         self.price_dialog(persist,editing=True)
+
+    LOCK_SETTLE=.6
+
+    def locked_listing_check(self,reader,session,persist):
+        """The right-click opened no price dialog. PoE ignores it while a
+        listing is locked (for example offered in an active trade). Raise
+        ListingLocked only after proving the same item is still in its merchant
+        cell and no dialog opened late. Return to let price_dialog observe the
+        dialog (or report it missing) as before when that cannot be proven."""
+        wait_action(reader,self.LOCK_SETTLE)
+        if self.modal_layout(reader,session) is not None: return
+        for _ in range(2):
+            try: raw=reader.read(session['destination']['point'])
+            except ClipboardReadTimeout: return
+            if item_fingerprint(raw)!=session['fingerprint']: return
+        try: self.require_occupied(reader,session['destination'])
+        except (BackendError,ObservationError): return
+        if self.modal_layout(reader,session) is not None: return
+        record_event(self.state,persist,'ready','Price dialog did not open; the listing is still in its Merchant cell (locked, for example in a trade). Nothing was moved')
+        raise ListingLocked('The price dialog for '+session['product_name']+' did not open; it is locked in Merchant row '
+                            +str(session['destination']['row'])+', column '+str(session['destination']['column'])
+                            +' (for example in an active trade)')
 
     def inspect_listing(self,persist,allow_dialog=False):
         """Reconcile recorded cells with fresh clipboard and panel evidence."""

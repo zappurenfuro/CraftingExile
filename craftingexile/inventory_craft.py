@@ -40,6 +40,8 @@ def product_decision(session, raw, decision):
         return Decision("stop", "Multiple products match. Review the product definitions before continuing")
     if match["product_id"]:
         if match["product_id"] in session["assignment"]["products"]:
+            if decision.action == "exalted" and decision.keeps_result:
+                return decision
             product = next(p for p in match["products"] if p["id"] == match["product_id"])
             definition = next(p for p in session['catalog']['products'] if p['id'] == product['id'])
             if definition.get('generated_from'):

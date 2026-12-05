@@ -16,6 +16,14 @@ class ListingGone(ObservationError):
     """
 
 
+class ListingLocked(ObservationError):
+    """A listing to update is still in its merchant cell, but right-clicking it
+    opened no price dialog. PoE ignores the click while the item is locked, for
+    example while it is offered in an active trade. Nothing was moved; the
+    price edit is deferred and retried later instead of retried at once.
+    """
+
+
 def scaled_words(image, scale=1):
     """Enlarge small game fonts, then restore original pixel coordinates."""
     if scale not in (1,2,3): raise ValueError('Unsupported OCR scale')

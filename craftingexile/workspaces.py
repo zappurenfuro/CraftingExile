@@ -837,6 +837,11 @@ def build_policy(w):
     grid.addWidget(w.annul_min, 1, 1)
     grid.setColumnStretch(4, 1)
     sv.addLayout(grid)
+    w.exalt_upgrade = QCheckBox('Exalt finished items toward a fuller group')
+    w.exalt_upgrade.setToolTip('Group mode. When a rare already meets a result group and a larger group that '
+                               'contains it can still roll in an open slot, Exalt instead of stopping. If the '
+                               'Exalt misses, the item is kept as the smaller group. Uses the Exalt threshold above.')
+    sv.addWidget(w.exalt_upgrade)
     sv.addWidget(text('In group mode, the Exalt / Annul weights stage controls these thresholds. Result groups still decide when to stop.', 'muted'))
     for card in (first, second):
         card.setMaximumWidth(640)
@@ -1162,7 +1167,7 @@ def build_interface(w):
     w.rule_tabs.currentChanged.connect(lambda *_: update_stage(w))
     for control in (w.target, w.rare_target, w.exalt_min, w.annul_min):
         control.valueChanged.connect(lambda *_: update_summary(w))
-    for control in (w.augment, w.always_augment, w.aug_before, w.allow_scour, w.exalt, w.annul):
+    for control in (w.augment, w.always_augment, w.aug_before, w.allow_scour, w.exalt, w.annul, w.exalt_upgrade):
         control.toggled.connect(lambda *_: update_summary(w))
     w.exalt_affix.currentIndexChanged.connect(lambda *_: update_summary(w))
     w.preset.currentTextChanged.connect(lambda *_: update_summary(w))
@@ -1350,7 +1355,8 @@ def update_summary(w):
     else:
         lines = [f"Result: {len(r['rules'])} conditions", 'Match groups' if r['use_groups'] else f"Target weight: {r['target_weight']:g}"]
     if r['exalt']:
-        lines.append(f"Exalt: weight ≥ {r['exalt_min']:g}, {w.exalt_affix.currentText().lower()}")
+        lines.append(f"Exalt: weight ≥ {r['exalt_min']:g}, {w.exalt_affix.currentText().lower()}"
+                     + (", toward fuller groups" if r.get('exalt_upgrade') and r.get('regal_group') else ""))
     if r['annul']:
         lines.append(f"Annul: weight ≥ {r['annul_min']:g}")
     w.recipe_summary.setText('   ·   '.join(lines))

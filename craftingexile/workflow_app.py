@@ -397,9 +397,11 @@ class WorkflowPage(QWidget):
             item.setToolTip(text)
             due+=entry['enabled'] and entry['due']<=stamp
         count=len(self.listing_rows)
+        locked=sum(1 for entry in self.listing_rows if entry.get('retry'))
         if not count: text='No active listings observed in Merchant'
         elif due: text=f'{count} active listings | {due} due'+(' on resume' if not self.listing_active else ' for checking')
         else: text=f'{count} active listings | '+('Monitoring' if self.listing_active else 'Workflow paused; timers continue')
+        if locked: text+=f' | {locked} locked, price update retried every 15 min'
         self.listing_summary.setText(text)
 
     def load(self):

@@ -43,6 +43,16 @@ class UiTests(unittest.TestCase):
         self.assertEqual(result["group_rules"][0]["text"], r["rules"][0]["text"])
         self.assertTrue(self.window.rule_tabs.isTabEnabled(2))
         self.assertEqual(self.window.rule_tabs.tabText(2), "Exalt / Annul weights")
+
+    def test_exalt_upgrade_option_roundtrip(self):
+        r = dict(DEMO_RECIPE, mode="regal", magic_rules=DEMO_RECIPE["rules"], rare_rules=DEMO_RECIPE["rules"],
+                 group_rules=DEMO_RECIPE["rules"], regal_group=True, exalt=True, exalt_upgrade=True)
+        self.window.load_recipe(r)
+        self.assertTrue(self.window.exalt_upgrade.isChecked())
+        self.assertTrue(self.window.recipe()["exalt_upgrade"])
+        self.assertIn("toward fuller groups", self.window.recipe_summary.text())
+        self.window.load_recipe(dict(r, exalt_upgrade=False))
+        self.assertFalse(self.window.recipe()["exalt_upgrade"])
         self.window.group_check.setChecked(False)
         self.assertEqual(self.window.rule_tabs.tabText(2), "Rare affixes")
 
