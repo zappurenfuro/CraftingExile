@@ -350,3 +350,35 @@ def remove_assignment(inventory, assignment_id):
         if product['id'] not in active_listed_pids:
             config.setdefault('policies', {}).setdefault(product['id'], {})['enabled'] = False
     inventory['catalog'], inventory['workflow_config'] = catalog, config
+
+
+def restore_assignment(inventory, assignment_id):
+    """Re-enable a previously configured recipe, restoring its saved targets."""
+    catalog = copy.deepcopy(inventory['catalog'])
+    config = copy.deepcopy(inventory.get('workflow_config') or {})
+    assignment = next((r for r in catalog['recipes'] if r['id'] == assignment_id), None)
+    if assignment is None:
+        raise ValueError('This recipe is no longer available')
+    if not assignment.get('products'):
+        raise ValueError('Configure this recipe in Setup first to select its finished products')
+    assignment['enabled'] = True
+    policies = config.setdefault('policies', {})
+    by_id = {p['id']: p for p in catalog['products']}
+    for pid in assignment.get('products', []):
+        product = by_id.get(pid)
+        if not product:
+            continue
+        saved = product.pop('cluster_saved_targets', None)
+        if isinstance(saved, dict):
+            product['storage_target'] = int(saved.get('storage_target', product.get('storage_target', 1)))
+            product['listing_target'] = int(saved.get('listing_target', product.get('listing_target', 0)))
+        elif product.get('storage_target', 0) == 0 and product.get('listing_target', 0) == 0:
+            product['storage_target'] = 1
+        policy = policies.setdefault(pid, {})
+        for key, value in dict(enabled=True, minimum='', currency='chaos', trade_url='', price_ilvl_min=1).items():
+            policy.setdefault(key, value)
+        policy['enabled'] = True
+    conflicts = overlap_issues(catalog)
+    if conflicts:
+        raise ValueError(conflicts[0])
+    inventory['catalog'], inventory['workflow_config'] = catalog, config

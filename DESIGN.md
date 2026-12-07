@@ -2,28 +2,23 @@
 
 ## Layout
 
-- Left sidebar (`246px`, collapses to `60px` on narrow windows) grouped into **AUTOMATION** (`Cluster Workflow`, `Run`), **CONFIGURATION** (`Recipe`, `Positions`), and **SYSTEM** (`Log`, `Settings`), with the **COLOR THEME** and **ACTIVE PROFILE** switchers pinned at the bottom.
-- First-time setup runs across 6 stages inside **Cluster Workflow** and stays out of the way once finished, opening straight into the overview.
-- Overview shows 4 counters (`Bases Ready`, `Stored in Results`, `Active Listings`, `Session Crafts`), active recipes and targets on the left, and the latest verified jewel card plus recent activity on the right.
+- Flat left sidebar (`224px`, collapses to `56px` on narrow windows) separated by a single `1px` hairline into operational views (`Cluster Workflow`, `Ledger`, `Run`) and configuration (`Recipe`, `Positions`, `Log`, `Settings`), with `Theme` and `Profile` controls at the bottom.
+- **Cluster Workflow** opens into a flat command bar (`Resume`, `Pause`, `Cursor empty`, `F8`, `Setup`, `New session`), a contextual recovery banner shown only when an unfinished craft or listing needs attention, 4 flat tabs (`Overview`, `Products`, `Settings`, `Limits`), and a collapsible bottom `Activity` drawer.
+- **Overview** uses a single inline metric strip (`Crafts`, `Bases`, `Stored`, `Listed`, `Chaos`, `Divine`) above an asymmetric 2-pane split: a flat `Recipes & stock` table with inline On/Off toggles on the left, and a right context rail with the dark PoE `ItemCard`, `3x12` Faustus `Merchant shop` strip, and session currency counts.
+- **Ledger** puts earnings totals, per-recipe craft cost and timing (`By recipe`), active listings with the `3x12` shop grid, and recent sales inside the main app. Standalone `CraftingExileMonitor` shares the same dark graphite palette for Duo setups.
 
 ## Fonts
 
 Bundled under `assets/fonts/` (SIL OFL 1.1) and loaded at startup via `QFontDatabase.addApplicationFont`:
 
-- Headings and jewel titles: `Fraunces` (SemiBold, Bold)
-- Body and controls: `Plus Jakarta Sans` (Regular, Medium, SemiBold, Bold)
-- Numbers, hotkeys, and logs: `JetBrains Mono` (Regular, Medium, SemiBold, Bold)
+- Headings, UI controls, and labels: `Plus Jakarta Sans` (Regular, Medium, SemiBold, Bold)
+- Tabular figures, prices, coordinates, hotkeys, and logs: `JetBrains Mono` (Regular, Medium, SemiBold, Bold)
 
 ## Color themes
 
-Switchable live from the sidebar and saved per profile:
+Two flat workbench themes switchable live from the sidebar and saved per profile (older saved theme IDs map automatically to dark or light):
 
-1. **Swiss Alabaster** (default): flat light (`#F4F5F7` canvas, `#ECEEF2` sidebar, `#FFFFFF` cards, `#16181D` text)
-2. **Nordic Slate Matte**: flat cool light (`#E1E5EB` canvas, `#D6DCE4` sidebar, `#F8F9FB` cards, `#223044` accent)
-3. **Snow Country Frost**: light gradient (`#E8EBF0` to `#AAB2BE` with translucent white cards)
-4. **Snow Country Midnight**: dark gradient (`#161A22` to `#5F6777` with dark translucent cards)
-5. **Obsidian Linear**: flat dark (`#111318` canvas, `#0B0D10` sidebar, `#171A21` cards)
-6. **Graphite & Gold**: flat dark with warm gold accent (`#151518` canvas, `#101012` sidebar, `#1D1D21` cards, `#DFC48C` accent)
-7. **Shrine Gate**: dark plum/red gradient (`#0E101B` to `#7E4542` with `#E4B0A6` accent)
+1. **Dark Graphite** (default): `#131518` canvas, `#101214` sidebar, `#1A1D21` surface, `#262A31` hairlines, `#E6E8EC` text, `#C8A258` Chaos brass accent, `#B8C4D4` Divine silver accent.
+2. **Neutral Light**: `#F6F7F8` canvas, `#EFF1F4` sidebar, `#FFFFFF` surface, `#DCE0E5` hairlines, `#181B20` text, `#9A7228` Chaos brass accent, `#526074` Divine slate accent.
 
-PoE rarity colors (`#d4d6dc`, `#8888ff`, `#f5e6a8`, `#d8843f`) and modifier blue (`#9bb0fa`) are kept inside the dark item card across all themes.
+PoE rarity colors (`#d4d6dc`, `#8888ff`, `#f5e6a8`, `#d8843f`) and modifier blue (`#9bb0fa`) stay inside the dark item card across both themes.

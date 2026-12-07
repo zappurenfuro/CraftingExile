@@ -41,7 +41,7 @@ class ClusterWindowTests(unittest.TestCase):
         self.assertTrue(self.window.state_data['settings']['advanced_copy'])
         self.assertTrue(self.window.settings_page.fields['advanced_copy'].isChecked())
         self.assertEqual([b.text() for b in self.window.nav_buttons],
-                         ['Recipe', 'Positions', 'Run', 'Log', 'Settings', 'Cluster Workflow'])
+                         ['Recipe', 'Positions', 'Run', 'Log', 'Settings', 'Cluster Workflow', 'Ledger'])
         self.assertIs(self.window.workspace.currentWidget(), self.window.guide)
         self.assertTrue(self.window.nav_buttons[5].isChecked())
 

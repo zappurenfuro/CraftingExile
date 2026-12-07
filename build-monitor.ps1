@@ -1,4 +1,4 @@
-param([string]$BuildName = 'CraftingExileMonitor-1.0.6')
+param([string]$BuildName = 'CraftingExileMonitor-1.1.0')
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 if ($BuildName -notmatch '^CraftingExileMonitor-[0-9.]+$') { throw 'Invalid monitor build name' }

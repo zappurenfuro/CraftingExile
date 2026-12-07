@@ -1,4 +1,4 @@
-"""Tests for grouped sidebar layout, bundled fonts, and 7 switchable color themes."""
+"""Tests for flat workbench themes, typography, sidebar layout, Ledger, and responsive UI."""
 from __future__ import annotations
 
 import os
@@ -15,13 +15,8 @@ from craftingexile.cluster_window import ClusterWindow
 
 
 EXPECTED_THEME_ORDER = [
-    ('swiss_alabaster', 'Swiss Alabaster'),
-    ('nordic_slate_matte', 'Nordic Slate Matte'),
-    ('snow_country_frost', 'Snow Country Frost'),
-    ('snow_country_midnight', 'Snow Country Midnight'),
-    ('obsidian_linear', 'Obsidian Linear'),
-    ('graphite_gold', 'Graphite & Gold'),
-    ('shrine_gate', 'Shrine Gate'),
+    ('dark_graphite', 'Dark Graphite'),
+    ('neutral_light', 'Neutral Light'),
 ]
 
 
@@ -52,29 +47,33 @@ class ThemeTests(unittest.TestCase):
                 t.stop()
             return win
 
-    def test_bundled_fonts_load_fraunces_jakarta_jetbrains(self):
+    def test_bundled_fonts_use_jakarta_and_jetbrains_without_fraunces(self):
         heading, body, mono = theme.load_bundled_fonts()
-        self.assertEqual(heading, 'Fraunces')
+        self.assertEqual(heading, 'Plus Jakarta Sans')
         self.assertEqual(body, 'Plus Jakarta Sans')
         self.assertEqual(mono, 'JetBrains Mono')
 
-    def test_seven_curated_themes_and_stylesheets(self):
+    def test_two_flat_workbench_themes_and_legacy_migration(self):
         self.assertEqual([(t.id, t.name) for t in theme.THEMES], EXPECTED_THEME_ORDER)
-        self.assertEqual(theme.DEFAULT_THEME, 'swiss_alabaster')
+        self.assertEqual(theme.DEFAULT_THEME, 'dark_graphite')
+        self.assertEqual(theme.normalize_theme_id('swiss_alabaster'), 'neutral_light')
+        self.assertEqual(theme.normalize_theme_id('snow_country_frost'), 'neutral_light')
+        self.assertEqual(theme.normalize_theme_id('graphite_gold'), 'dark_graphite')
+        self.assertEqual(theme.normalize_theme_id('shrine_gate'), 'dark_graphite')
         for tid, _ in EXPECTED_THEME_ORDER:
             css = theme.build_stylesheet(tid)
-            self.assertIn('Fraunces', css)
+            self.assertNotIn('Fraunces', css)
             self.assertIn('Plus Jakarta Sans', css)
             self.assertIn('JetBrains Mono', css)
             self.assertIn('QFrame#itemCard', css)
             self.assertTrue(theme.build_tab_style(tid))
             self.assertTrue(theme.build_menubar_style(tid))
 
-    def test_sidebar_layout_has_grouped_sections_and_theme_card_above_profile(self):
+    def test_flat_sidebar_has_no_uppercase_eyebrows_and_retires_legacy_manager_button(self):
         win = self._make_window()
         try:
             sections = [lbl.text() for lbl in win.sidebar.findChildren(QLabel) if lbl.objectName() == 'navSection']
-            self.assertEqual(sections, ['AUTOMATION', 'CONFIGURATION', 'SYSTEM'])
+            self.assertEqual(sections, [])
             sv = win.sidebar.layout()
             theme_idx = sv.indexOf(win.theme_card)
             profile_idx = sv.indexOf(win.profile_box)
@@ -83,7 +82,10 @@ class ThemeTests(unittest.TestCase):
             combo_items = [(win.theme_combo.itemData(i), win.theme_combo.itemText(i))
                            for i in range(win.theme_combo.count())]
             self.assertEqual(combo_items, EXPECTED_THEME_ORDER)
-            self.assertEqual(win.theme_combo.currentData(), 'swiss_alabaster')
+            self.assertEqual(win.theme_combo.currentData(), 'dark_graphite')
+            self.assertTrue(win.workflow_page.manager.isHidden())
+            self.assertTrue(win.workflow_page.status_badge.isHidden())
+            self.assertTrue(win.workflow_page.stuck_banner.isHidden())
         finally:
             win.close(); win.deleteLater(); self.app.processEvents()
 
@@ -95,21 +97,20 @@ class ThemeTests(unittest.TestCase):
                 self.assertEqual(theme.CURRENT_THEME, tid)
                 self.assertEqual(win.theme_combo.currentData(), tid)
                 self.assertEqual(win.state_data['settings']['color_theme'], tid)
-            win.apply_color_theme('graphite_gold', persist=True)
+            win.apply_color_theme('neutral_light', persist=True)
         finally:
             win.close(); win.deleteLater(); self.app.processEvents()
 
-        # Re-open a fresh ClusterWindow on the same folder: chosen color theme must persist.
-        theme.set_theme('swiss_alabaster')
+        theme.set_theme('dark_graphite')
         win2 = self._make_window()
         try:
-            self.assertEqual(theme.CURRENT_THEME, 'graphite_gold')
-            self.assertEqual(win2.theme_combo.currentData(), 'graphite_gold')
+            self.assertEqual(theme.CURRENT_THEME, 'neutral_light')
+            self.assertEqual(win2.theme_combo.currentData(), 'neutral_light')
         finally:
             win2.close(); win2.deleteLater(); self.app.processEvents()
 
-    def test_popup_no_black_corners_responsive_overview_and_compact_buttons_stay_visible(self):
-        css = theme.build_stylesheet('swiss_alabaster')
+    def test_ledger_workspace_recovery_banner_activity_drawer_and_compact_view(self):
+        css = theme.build_stylesheet('dark_graphite')
         self.assertIn('combobox-popup: 0;', css)
         self.assertIn('border-radius:0px;', css)
         win = self._make_window()
@@ -120,9 +121,32 @@ class ThemeTests(unittest.TestCase):
             win.show()
             win.resize(740, 760)
             self.app.processEvents()
-            self.assertEqual(win.sidebar.width(), 60)
-            self.assertEqual(win.cluster_overview._kpi_cols, 2)
-            # Compact view must keep Full view & Tools buttons visible so the user can always exit compact mode.
+            self.assertEqual(win.sidebar.width(), 56)
+
+            # Contextual recovery banner shows only when a job is pending
+            win.inventory['workflow']['job'] = {'kind': 'craft'}
+            win.workflow_page.refresh(win.inventory)
+            self.assertFalse(win.workflow_page.stuck_banner.isHidden())
+            self.assertFalse(win.workflow_page.status_badge.isHidden())
+            win.inventory['workflow']['job'] = None
+            win.workflow_page.refresh(win.inventory)
+            self.assertTrue(win.workflow_page.stuck_banner.isHidden())
+            self.assertTrue(win.workflow_page.status_badge.isHidden())
+
+            # Activity drawer starts collapsed and toggles cleanly
+            self.assertTrue(win.workflow_page.activity_body.isHidden())
+            win.workflow_page._toggle_activity_drawer(True)
+            self.assertFalse(win.workflow_page.activity_body.isHidden())
+            win.workflow_page._toggle_activity_drawer(False)
+            self.assertTrue(win.workflow_page.activity_body.isHidden())
+
+            # Ledger workspace mounts cleanly at index 6
+            win.show_workspace(6)
+            self.app.processEvents()
+            self.assertIs(win.workspace.currentWidget(), win.ledger_page)
+            self.assertTrue(win.nav_buttons[6].isChecked())
+
+            # Compact view keeps Full view & Tools buttons visible
             win.set_compact(True)
             self.app.processEvents()
             self.assertTrue(win.compact_btn.isVisibleTo(win))

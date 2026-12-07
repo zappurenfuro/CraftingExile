@@ -318,6 +318,46 @@ class ClusterProductTests(unittest.TestCase):
                 finally:
                     win.close()
 
+    def test_inline_overview_recipe_toggle_disables_and_restores_saved_targets(self):
+        import os, tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from PySide6.QtWidgets import QApplication
+        from craftingexile.cluster_products import restore_assignment
+        from craftingexile.cluster_window import ClusterWindow
+        from craftingexile.workflow import initialize
+
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch('craftingexile.storage.data_path', return_value=root / 'userdata'):
+                win = ClusterWindow(root / 'workflow-data' / 'inventory.json')
+                try:
+                    initialize(win.inventory)
+                    recipe = win.inventory['catalog']['recipes'][0]
+                    options = product_options(recipe)
+                    selected = apply_selection(win.inventory, recipe['id'], [options[0]['id']],
+                                               storage_target=2, listing_target=3, enabled=True)
+                    pid = selected[0]['id']
+                    win.cluster_overview.refresh()
+                    win.cluster_overview._toggle_recipe(recipe['id'], False)
+                    r_off = next(r for r in win.inventory['catalog']['recipes'] if r['id'] == recipe['id'])
+                    p_off = next(p for p in win.inventory['catalog']['products'] if p['id'] == pid)
+                    self.assertFalse(r_off['enabled'])
+                    self.assertEqual((p_off['storage_target'], p_off['listing_target']), (0, 0))
+
+                    win.cluster_overview._toggle_recipe(recipe['id'], True)
+                    r_on = next(r for r in win.inventory['catalog']['recipes'] if r['id'] == recipe['id'])
+                    p_on = next(p for p in win.inventory['catalog']['products'] if p['id'] == pid)
+                    self.assertTrue(r_on['enabled'])
+                    self.assertEqual((p_on['storage_target'], p_on['listing_target']), (2, 3))
+                    # Direct helper rejects unknown recipe cleanly
+                    with self.assertRaises(ValueError):
+                        restore_assignment(win.inventory, 'missing-id')
+                finally:
+                    win.close(); win.deleteLater(); app.processEvents()
+
     def test_ranges_validate_and_enforce_upper_item_level(self):
         value = filters()
         value.update(ilvl_min=68, ilvl_max=82)

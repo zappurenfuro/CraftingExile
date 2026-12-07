@@ -217,15 +217,15 @@ def run(destination):
             window.setStyleSheet(theme.STYLE); window.setFont(font)
             for timer in (window.hotkeys, window.guard_timer, window.status_timer): timer.stop()
             window.show(); app.processEvents()
-            require(theme.HEADING_FONT == 'Fraunces' and theme.UI_FONT == 'Plus Jakarta Sans' and theme.MONO_FONT == 'JetBrains Mono',
+            require(theme.HEADING_FONT == 'Plus Jakarta Sans' and theme.UI_FONT == 'Plus Jakarta Sans' and theme.MONO_FONT == 'JetBrains Mono',
                     f'Bundled fonts did not load: {theme.HEADING_FONT}, {theme.UI_FONT}, {theme.MONO_FONT}')
-            require(window.theme_combo.count() == 7 and window.theme_combo.currentData() == 'swiss_alabaster',
-                    'Default Swiss Alabaster 7-theme selector missing')
-            window.apply_color_theme('shrine_gate', persist=True); app.processEvents()
-            require(theme.CURRENT_THEME == 'shrine_gate' and window.state_data['settings']['color_theme'] == 'shrine_gate',
+            require(window.theme_combo.count() == 2 and window.theme_combo.currentData() == 'dark_graphite',
+                    'Default Dark Graphite 2-theme selector missing')
+            window.apply_color_theme('neutral_light', persist=True); app.processEvents()
+            require(theme.CURRENT_THEME == 'neutral_light' and window.state_data['settings']['color_theme'] == 'neutral_light',
                     'Color theme switch did not persist')
-            window.apply_color_theme('swiss_alabaster', persist=True); app.processEvents()
-            result['checks'].append('Bundled Fraunces/Plus Jakarta Sans/JetBrains Mono fonts and 7 live color themes verified')
+            window.apply_color_theme('dark_graphite', persist=True); app.processEvents()
+            result['checks'].append('Bundled Plus Jakarta Sans/JetBrains Mono fonts and 2 flat workbench themes verified')
             guide = window.guide
             require(window.workspace.currentWidget() is guide and guide.saved['stage'] == 'game', 'Fresh launch missed setup')
             require(not window.inventory.get('empty_reference') and not window.inventory.get('snapshots'), 'Personal screen data was bundled')

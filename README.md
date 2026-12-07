@@ -6,17 +6,17 @@ Fresh installs start blank with no saved accounts, screen coordinates, or person
 
 ## Features
 
-- **Craft With Mods and Cluster Workflow**: basic alteration/chaos/alch/eldritch crafting, Regal-group rules, chain crafting, and a 6-step setup flow for multi-recipe cluster jewel runs.
-- **Color themes**: 7 built-in themes switchable from the sidebar and saved per profile (`Swiss Alabaster`, `Nordic Slate Matte`, `Snow Country Frost`, `Snow Country Midnight`, `Obsidian Linear`, `Graphite & Gold`, `Shrine Gate`).
-- **Bundled fonts**: Fraunces, Plus Jakarta Sans, and JetBrains Mono are included locally under `assets/fonts/` so the UI looks consistent offline.
-- **Multiple profiles**: keep separate setups in the `ACTIVE PROFILE` sidebar switcher without overwriting each other.
-- **Stop guards and hotkeys**: `F6` starts, `F7` runs chain craft, `F8` or `Esc` stops. Runs stop automatically if Path of Exile loses focus, the mouse moves, a limit is hit, or item/currency text cannot be read. Includes a compact window mode, an offline replay demo, and a standalone read-only Monitor (`CraftingExileMonitor`) with per-recipe craft time and currency tracking.
+- **Craft With Mods and Cluster Workflow**: basic alteration/chaos/alch/eldritch crafting, Regal-group rules, chain crafting, inline recipe toggles, and a 6-step setup flow for multi-recipe cluster jewel runs.
+- **Built-in Ledger**: earnings totals (Chaos and Divine), per-recipe measured craft time and currency cost (`By recipe`), 3x12 Faustus shop grid with active listings, and recent sales right inside the main app, plus a standalone read-only Monitor (`CraftingExileMonitor`) for second-PC setups.
+- **Flat workbench themes**: 2 high-contrast themes (`Dark Graphite` default and `Neutral Light`) switchable live from the sidebar and saved per profile, paired with bundled `Plus Jakarta Sans` and `JetBrains Mono` fonts under `assets/fonts/`.
+- **Multiple profiles**: keep separate setups in the sidebar `Profile` switcher without overwriting each other.
+- **Stop guards and hotkeys**: `F6` starts, `F7` runs chain craft, `F8` or `Esc` stops. Runs stop automatically if Path of Exile loses focus, the mouse moves, a limit is hit, or item/currency text cannot be read. Includes a contextual recovery banner for unfinished jobs, a collapsible live activity drawer, a compact sidecar mode, and an offline replay demo.
 
 ## Download (Windows portable build)
 
-1. Grab `CraftingExile-1.4.5-win64.zip` (and optionally `CraftingExileMonitor-1.0.6-win64.zip`) from [Releases](https://github.com/zappurenfuro/CraftingExile/releases/latest).
+1. Grab `CraftingExile-1.5.0-win64.zip` (and optionally `CraftingExileMonitor-1.1.0-win64.zip`) from [Releases](https://github.com/zappurenfuro/CraftingExile/releases/latest).
 2. Unzip it somewhere writable and keep the `_internal` folder next to the exe.
-3. Run `CraftingExile-1.4.5.exe`.
+3. Run `CraftingExile-1.5.0.exe`.
 
 On first launch the app creates `userdata/` and `workflow-data/` next to the exe. Open **Cluster Workflow** to walk through calibration, or go straight to **Positions** and **Recipe** to configure things manually.
 
@@ -40,13 +40,13 @@ Build a portable folder with PyInstaller:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install pyinstaller
-.\build-onboarding-dev.ps1 -BuildName CraftingExileWorkflow-1.4.5-dev
+.\build-onboarding-dev.ps1 -BuildName CraftingExileWorkflow-1.5.0-dev
 ```
 
 Run the packaged offline checks (no game input):
 
 ```powershell
-.\dist\CraftingExileWorkflow-1.4.5-dev\CraftingExileWorkflow-1.4.5-dev.exe --self-test build\selftest.json
+.\dist\CraftingExileWorkflow-1.5.0-dev\CraftingExileWorkflow-1.5.0-dev.exe --self-test build\selftest.json
 ```
 
 ## Local files and privacy

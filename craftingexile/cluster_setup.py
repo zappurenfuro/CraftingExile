@@ -283,12 +283,14 @@ class ClusterSetup(QWidget):
         self.debounce.timeout.connect(self.save)
         layout = QVBoxLayout(self); layout.setContentsMargins(22, 16, 22, 16); layout.setSpacing(10)
         top = QHBoxLayout(); top.setSpacing(10)
-        self.header_title = label('Cluster Workflow', 'title'); self.header_title.setWordWrap(False)
+        self.header_title = label('Cluster Workflow Setup', 'title'); self.header_title.setWordWrap(False)
         top.addWidget(self.header_title)
-        self.setup_mode_badge = pill('First-time setup', 'badge', 'active')
-        top.addWidget(self.setup_mode_badge, 0, Qt.AlignmentFlag.AlignVCenter)
+        # Keep attributes for compatibility without cluttering the header with perpetual badges.
+        self.setup_mode_badge = pill('', 'badge')
+        self.setup_mode_badge.hide()
         top.addStretch()
-        self.progress_text = pill('', 'badge'); top.addWidget(self.progress_text, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.progress_text = pill('', 'badge')
+        self.progress_text.hide()
         layout.addLayout(top)
         self.stepper = SetupStepper()
         self.stepper.selected.connect(self.jump_to_stage)
@@ -762,14 +764,14 @@ class ClusterSetup(QWidget):
             self.result_title.setText('Your first jewel is ready')
             self.trial_badge.setText('Completed')
             _set_prop(self.trial_badge, 'tone', 'success')
+            self.trial_badge.show()
             _set_prop(self.trial_overview_card, 'tone', 'success')
             self.run_summary.setText(result['name'] + '  ·  Verified in ' + result['destination'])
             try: self.run_item.set_item(parse_item(result['raw'])); self.run_item.show()
             except ValueError: self.run_item.hide()
         else:
             self.result_title.setText('Make one finished jewel')
-            self.trial_badge.setText('Ready to test')
-            _set_prop(self.trial_badge, 'tone', 'active')
+            self.trial_badge.hide()
             _set_prop(self.trial_overview_card, 'tone', '')
             reason = (self.state.get('workflow') or {}).get('reason', '') if self.saved['first_run'] else ''
             self.run_summary.setText(reason)
@@ -814,15 +816,12 @@ class ClusterSetup(QWidget):
         self.stepper.update_states(index, done_flags, locked=active or self.busy)
         in_stage_incomplete = stage in ('game', 'spaces', 'currency', 'stock') and not done_flags[index]
         _set_role(self.next_btn, '' if in_stage_incomplete else 'primary')
-        if stage in ('game', 'spaces', 'currency', 'stock') and self.width() >= 620:
+        if stage in ('game', 'spaces', 'currency', 'stock') and done_flags[index] and self.width() >= 620:
+            self.footer_ready.setText('✓ Ready to continue')
+            _set_prop(self.footer_ready, 'tone', 'success')
             self.footer_ready.setVisible(True)
-            if done_flags[index]:
-                self.footer_ready.setText('✓ Ready to continue')
-                _set_prop(self.footer_ready, 'tone', 'success')
-            else:
-                self.footer_ready.setText('Complete step above')
-                _set_prop(self.footer_ready, 'tone', '')
         else:
+            self.footer_ready.setText('')
             self.footer_ready.setVisible(False)
 
     def current_issues(self, stage):
@@ -1073,7 +1072,7 @@ class ClusterSetup(QWidget):
             direction = QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight
             self.footer.setDirection(direction)
             self._footer_spacer.setVisible(not narrow)
-            if narrow:
+            if narrow or not self.footer_ready.text():
                 self.footer_ready.setVisible(False)
             elif self.saved['stage'] in ('game', 'spaces', 'currency', 'stock'):
                 self.footer_ready.setVisible(True)

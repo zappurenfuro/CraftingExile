@@ -9,223 +9,389 @@ import sys
 import uuid
 
 from PySide6.QtCore import Qt, QTimer, QSize
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QFont, QIcon, QColor, QBrush
 from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
                               QBoxLayout, QFrame, QLabel, QPushButton, QSizePolicy, QComboBox,
-                              QMenu, QInputDialog, QFileDialog, QMessageBox, QPlainTextEdit)
+                              QMenu, QInputDialog, QFileDialog, QMessageBox, QPlainTextEdit,
+                              QTableWidget, QTableWidgetItem, QHeaderView, QCheckBox)
 
 from .app import MainWindow, warn
-from .workflow_app import WorkflowWindow
+from .workflow_app import WorkflowWindow, _clear_table_widgets, _center_checkbox
 from .storage import asset_path, atomic_json, data_path, load_state
 from . import theme
 from .theme import STYLE
 from .icons import icon, pixmap
 from .run_widgets import ItemCard, FlowLayout, apply_ux_polish
-from .workspaces import scroll
+from .workspaces import scroll, style_table
+from .ledger_ui import LedgerPage, MerchantStrip, _format_duration
 from . import profiles
 
 
-def _stat_card(title_text):
-    frame = QFrame(); frame.setObjectName('kpiCard')
-    frame.setMinimumWidth(0)
-    box = QVBoxLayout(frame); box.setContentsMargins(16, 14, 16, 14); box.setSpacing(3)
-    heading = QLabel(title_text); heading.setObjectName('subtitle'); heading.setWordWrap(True)
-    value = QLabel('-'); value.setObjectName('figure')
-    sub = QLabel(''); sub.setObjectName('muted'); sub.setWordWrap(True)
-    box.addWidget(heading); box.addWidget(value); box.addWidget(sub)
-    return frame, value, sub
+def _metric_pair(caption):
+    wrap = QWidget()
+    wrap.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+    hl = QHBoxLayout(wrap); hl.setContentsMargins(0, 0, 0, 0); hl.setSpacing(6)
+    lbl = QLabel(caption); lbl.setObjectName('muted')
+    val = QLabel('-'); val.setObjectName('mono')
+    val.setStyleSheet('font-weight: 600;')
+    hl.addWidget(lbl); hl.addWidget(val)
+    return wrap, val
+
+
+def _hairline():
+    line = QFrame(); line.setObjectName('rule'); line.setFixedHeight(1)
+    return line
+
+
+def _recipe_filter_summary(rule):
+    parts = []
+    base = str(rule.get('base') or '').replace(' Cluster Jewel', '').strip()
+    if base:
+        parts.append(base)
+    pmin, pmax = rule.get('passives_min'), rule.get('passives_max')
+    if pmin or pmax:
+        parts.append(f"{pmin or 'Any'}-{pmax or 'Any'}p")
+    imin, imax = rule.get('ilvl_min'), rule.get('ilvl_max')
+    if imin or imax:
+        parts.append(f"i{imin or '1'}-{imax or '100'}")
+    return ' · '.join(parts)
 
 
 class ClusterOverview(QWidget):
-    """Overview panel: 4 counter cards, active recipes/targets, and latest jewel card."""
+    """Flat asymmetric overview: inline metric strip, recipes/stock table, and right context rail."""
     def __init__(self, owner):
         super().__init__()
         self.owner = owner
-        self._kpi_cols = None
-        outer = QVBoxLayout(self); outer.setContentsMargins(0, 12, 0, 0); outer.setSpacing(0)
+        self._toggling = False
+        outer = QVBoxLayout(self); outer.setContentsMargins(0, 10, 0, 0); outer.setSpacing(0)
         body = QWidget(); body.setMinimumWidth(0)
-        layout = QVBoxLayout(body); layout.setContentsMargins(0, 0, 4, 8); layout.setSpacing(14)
+        layout = QVBoxLayout(body); layout.setContentsMargins(0, 0, 4, 8); layout.setSpacing(12)
 
-        # Responsive KPI metric grid (1x4 wide, 2x2 narrow)
-        self.stats_grid = QGridLayout(); self.stats_grid.setHorizontalSpacing(12); self.stats_grid.setVerticalSpacing(12)
-        c1, self.stat_bases, self.stat_bases_sub = _stat_card('Bases Ready')
-        c2, self.stat_stored, self.stat_stored_sub = _stat_card('Stored in Results')
-        c3, self.stat_listed, self.stat_listed_sub = _stat_card('Active Listings')
-        c4, self.stat_crafts, self.stat_crafts_sub = _stat_card('Session Crafts')
-        self._kpi_cards = [c1, c2, c3, c4]
-        self._layout_kpis(4)
-        layout.addLayout(self.stats_grid)
+        # Flat single-line metric strip (zero KPI card boxes)
+        self.metric_flow = FlowLayout(hspacing=18, vspacing=6)
+        w_crafts, self.stat_crafts = _metric_pair('Crafts')
+        w_bases, self.stat_bases = _metric_pair('Bases')
+        w_stored, self.stat_stored = _metric_pair('Stored')
+        w_listed, self.stat_listed = _metric_pair('Listed')
+        w_chaos, self.stat_chaos = _metric_pair('Chaos')
+        w_div, self.stat_divine = _metric_pair('Divine')
+        for w in (w_crafts, w_bases, w_stored, w_listed, w_chaos, w_div):
+            self.metric_flow.addWidget(w)
+        # Hidden secondary text labels kept for compatibility
+        self.stat_bases_sub = QLabel(); self.stat_bases_sub.hide()
+        self.stat_stored_sub = QLabel(); self.stat_stored_sub.hide()
+        self.stat_listed_sub = QLabel(); self.stat_listed_sub.hide()
+        self.stat_crafts_sub = QLabel(); self.stat_crafts_sub.hide()
+        layout.addLayout(self.metric_flow)
+        layout.addWidget(_hairline())
 
-        # Responsive 2-column split (side-by-side wide, stacked narrow)
-        self.split = QBoxLayout(QBoxLayout.Direction.LeftToRight); self.split.setSpacing(14)
+        # Asymmetric 2-pane split: Left 65% recipes & stock table | Right 300px context rail
+        self.split = QBoxLayout(QBoxLayout.Direction.LeftToRight); self.split.setSpacing(18)
 
-        plan_card = QFrame(); plan_card.setObjectName('setupCard'); plan_card.setMinimumWidth(0)
-        pl = QVBoxLayout(plan_card); pl.setContentsMargins(18, 16, 18, 16); pl.setSpacing(10)
+        left_wrap = QWidget(); left_wrap.setMinimumWidth(0)
+        pl = QVBoxLayout(left_wrap); pl.setContentsMargins(0, 0, 0, 0); pl.setSpacing(8)
         phead = QHBoxLayout(); phead.setSpacing(8)
-        self.name = QLabel(); self.name.setObjectName('section'); self.name.setWordWrap(True)
+        self.name = QLabel('Recipes & stock'); self.name.setObjectName('section')
         phead.addWidget(self.name, 1)
-        self.enabled_badge = QLabel('0 enabled'); self.enabled_badge.setObjectName('badge')
-        self.enabled_badge.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        phead.addWidget(self.enabled_badge)
-        self.setup = QPushButton('Review setup'); self.setup.setObjectName('quiet')
+        self.setup = QPushButton('Edit in setup'); self.setup.setObjectName('quiet')
         self.setup.setProperty('_icon_name', 'positions'); self.setup.setProperty('_icon_role', 'default')
         self.setup.setIcon(icon('positions'))
         self.setup.clicked.connect(owner.open_guide); phead.addWidget(self.setup)
         pl.addLayout(phead)
-        self.recipes_list = QVBoxLayout(); self.recipes_list.setSpacing(10)
-        pl.addLayout(self.recipes_list)
+
+        self.toggle_error = QLabel(''); self.toggle_error.setObjectName('status')
+        self.toggle_error.setProperty('tone', 'error'); self.toggle_error.setWordWrap(True)
+        self.toggle_error.hide(); pl.addWidget(self.toggle_error)
+
+        self.recipes_table = QTableWidget(0, 6); style_table(self.recipes_table)
+        self.recipes_table.setObjectName('flatTable')
+        self.recipes_table.verticalHeader().setDefaultSectionSize(34)
+        self.recipes_table.setHorizontalHeaderLabels(['On', 'Recipe / Product', 'Stock', 'Target', 'Min', 'Measured'])
+        self.recipes_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.recipes_table.setColumnWidth(0, 38)
+        for col in (2, 3, 4, 5):
+            self.recipes_table.horizontalHeader().setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        self.recipes_table.setMinimumHeight(220)
+        pl.addWidget(self.recipes_table, 1)
+
+        self.empty_label = QLabel('No recipes configured yet. Open Setup to add a cluster recipe and targets.')
+        self.empty_label.setObjectName('muted'); self.empty_label.setWordWrap(True)
+        self.empty_label.hide(); pl.addWidget(self.empty_label)
+
         # Retained text summaries for programmatic inspection / screen readers.
         self.base = QLabel(); self.base.setObjectName('subtitle'); self.base.setWordWrap(True); self.base.hide()
         self.products = QLabel(); self.products.setWordWrap(True); self.products.hide()
         self.stock = QLabel(); self.stock.setObjectName('muted'); self.stock.setWordWrap(True)
-        pl.addWidget(self.base); pl.addWidget(self.products); pl.addWidget(self.stock)
-        pl.addStretch()
-        foot = QHBoxLayout(); foot.setSpacing(8)
-        kbd = QLabel('F8'); kbd.setObjectName('kbd')
-        kbd.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        foot.addWidget(kbd, 0, Qt.AlignmentFlag.AlignTop)
-        self.feedback = QLabel(); self.feedback.setObjectName('muted'); self.feedback.setWordWrap(True)
-        foot.addWidget(self.feedback, 1)
-        pl.addLayout(foot)
-        self.split.addWidget(plan_card, 135)
+        self.feedback = QLabel(); self.feedback.setObjectName('muted'); self.feedback.setWordWrap(True); self.feedback.hide()
+        pl.addWidget(self.base); pl.addWidget(self.products); pl.addWidget(self.stock); pl.addWidget(self.feedback)
+        self.split.addWidget(left_wrap, 1)
 
-        jewel_card = QFrame(); jewel_card.setObjectName('setupCard'); jewel_card.setMinimumWidth(0)
-        jl = QVBoxLayout(jewel_card); jl.setContentsMargins(18, 16, 18, 16); jl.setSpacing(12)
-        jhead = QHBoxLayout(); jhead.setSpacing(8)
-        jtitle = QLabel('Latest Verified Jewel'); jtitle.setObjectName('section'); jtitle.setWordWrap(True)
-        jhead.addWidget(jtitle, 1)
-        self.jewel_slot_badge = QLabel('Waiting'); self.jewel_slot_badge.setObjectName('badge')
-        self.jewel_slot_badge.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-        jhead.addWidget(self.jewel_slot_badge)
-        jl.addLayout(jhead)
+        # Right context rail (hairline left divider on wide, top divider when stacked)
+        self.context_rail = QFrame(); self.context_rail.setObjectName('contextRail')
+        self.context_rail.setMinimumWidth(260); self.context_rail.setMaximumWidth(320)
+        rl = QVBoxLayout(self.context_rail); rl.setContentsMargins(16, 0, 0, 0); rl.setSpacing(8)
+
+        jhead = QHBoxLayout(); jhead.setSpacing(6)
+        jhead.addWidget(QLabel('Current item', objectName='section'), 1)
+        self.jewel_slot_label = QLabel(''); self.jewel_slot_label.setObjectName('monoMuted')
+        jhead.addWidget(self.jewel_slot_label)
+        rl.addLayout(jhead)
         self.latest_item_card = ItemCard()
-        self.latest_item_card.setMinimumHeight(180)
-        jl.addWidget(self.latest_item_card)
-        self.mini_log = QPlainTextEdit(); self.mini_log.setObjectName('log')
-        self.mini_log.setReadOnly(True); self.mini_log.setMaximumHeight(92)
-        self.mini_log.setPlaceholderText('Recent workflow activity appears here once a scan or craft runs.')
-        jl.addWidget(self.mini_log)
-        jl.addStretch()
-        self.split.addWidget(jewel_card, 100)
+        self.latest_item_card.setMinimumHeight(136)
+        rl.addWidget(self.latest_item_card)
+        rl.addWidget(_hairline())
+
+        mhead = QHBoxLayout(); mhead.setSpacing(6)
+        mhead.addWidget(QLabel('Merchant shop', objectName='section'), 1)
+        self.merchant_count_lbl = QLabel('0 / 144'); self.merchant_count_lbl.setObjectName('monoMuted')
+        mhead.addWidget(self.merchant_count_lbl)
+        rl.addLayout(mhead)
+        self.merchant_strip = MerchantStrip()
+        rl.addWidget(self.merchant_strip, 0, Qt.AlignmentFlag.AlignLeft)
+        open_ledger = QPushButton('Open Ledger →'); open_ledger.setObjectName('quiet')
+        open_ledger.setStyleSheet('padding: 2px 4px; min-height: 22px; font-size: 12px; text-align: left;')
+        open_ledger.clicked.connect(lambda: owner.show_workspace(6))
+        rl.addWidget(open_ledger, 0, Qt.AlignmentFlag.AlignLeft)
+        rl.addWidget(_hairline())
+
+        rl.addWidget(QLabel('Session currency', objectName='section'))
+        self.orbs_grid = QGridLayout(); self.orbs_grid.setContentsMargins(0, 0, 0, 0)
+        self.orbs_grid.setHorizontalSpacing(14); self.orbs_grid.setVerticalSpacing(4)
+        rl.addLayout(self.orbs_grid)
+        self.orbs_empty = QLabel('No orbs spent yet'); self.orbs_empty.setObjectName('muted')
+        rl.addWidget(self.orbs_empty)
+        rl.addStretch()
+        self.split.addWidget(self.context_rail, 0)
 
         layout.addLayout(self.split, 1)
         sc = scroll(body)
         sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         outer.addWidget(sc, 1)
 
-    def _layout_kpis(self, cols):
-        if cols == self._kpi_cols:
-            return
-        self._kpi_cols = cols
-        for card in self._kpi_cards:
-            self.stats_grid.removeWidget(card)
-        for c in range(4):
-            self.stats_grid.setColumnStretch(c, 1 if c < cols else 0)
-        for idx, card in enumerate(self._kpi_cards):
-            r, c = divmod(idx, cols)
-            self.stats_grid.addWidget(card, r, c)
-
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        w = self.width()
-        self._layout_kpis(2 if w < 700 else 4)
-        self.split.setDirection(QBoxLayout.Direction.TopToBottom if w < 760 else QBoxLayout.Direction.LeftToRight)
+        narrow = self.width() < 780
+        self.split.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
+        if narrow:
+            self.context_rail.setMaximumWidth(16777215)
+            self.context_rail.layout().setContentsMargins(0, 10, 0, 0)
+        else:
+            self.context_rail.setMaximumWidth(320)
+            self.context_rail.layout().setContentsMargins(16, 0, 0, 0)
 
-    def _clear_recipes_list(self):
-        while self.recipes_list.count():
-            entry = self.recipes_list.takeAt(0)
-            w = entry.widget()
-            if w:
+    def _toggle_recipe(self, recipe_id, enabled):
+        if self._toggling or self.owner.workflow_busy or self.owner.running:
+            return
+        self._toggling = True
+        self.toggle_error.hide()
+        try:
+            from .cluster_products import remove_assignment, restore_assignment
+            if enabled:
+                restore_assignment(self.owner.inventory, recipe_id)
+            else:
+                remove_assignment(self.owner.inventory, recipe_id)
+            self.owner.save_inventory(self.owner.inventory)
+            self.owner.workflow_page.load()
+            self.owner.cluster_changed()
+        except Exception as exc:
+            self.toggle_error.setText(str(exc))
+            self.toggle_error.show()
+            self.refresh()
+        finally:
+            self._toggling = False
+
+    def _clear_orbs_grid(self):
+        while self.orbs_grid.count():
+            item = self.orbs_grid.takeAt(0)
+            w = item.widget()
+            if w is not None:
                 w.hide(); w.setParent(None); w.deleteLater()
 
     def refresh(self):
         state = self.owner.inventory
-        recipes = [r for r in state['catalog']['recipes'] if r.get('enabled')]
+        all_recipes = list(state['catalog']['recipes'])
+        configured_recipes = [r for r in all_recipes if r.get('enabled') or r.get('products')]
+        enabled_recipes = [r for r in all_recipes if r.get('enabled')]
         products = {p['id']: p for p in state['catalog']['products']}
         selling = bool(state.get('workflow_config', {}).get('sell'))
         flow = state.get('workflow') or {}
         config = state.get('workflow_config') or {}
+        policies = config.get('policies') or {}
         from .workflow_setup import flow_counts
+        from .monitor_feed import project
         counts = flow_counts(state)
         observed = bool(state.get('snapshots'))
+        snap = project(state)
+        rec_sales = snap.get('recorded_sales') or {}
 
-        self.stat_bases.setText(str(counts['bases']) if observed else '-')
-        self.stat_bases_sub.setText('Eligible in Bases tab' if observed else 'Scan on next run')
-        self.stat_stored.setText(str(counts['stored']) if observed else '-')
-        self.stat_stored_sub.setText('Finished in Results' if observed else 'Not scanned yet')
-        if selling:
-            self.stat_listed.setText(str(counts['listed']) if observed else '0')
-            self.stat_listed_sub.setText('Faustus shop active')
-        else:
-            self.stat_listed.setText('Off')
-            self.stat_listed_sub.setText('Auto-selling disabled')
-        spent = sum((flow.get('attempts') or {}).values())
+        # Update top inline metric strip
         limit = config.get('max_crafts', 1)
-        self.stat_crafts.setText(f"{flow.get('crafts', 0)} / {limit}" if limit else f"{flow.get('crafts', 0)} / no limit")
-        cap = config.get('max_currency', 0)
-        self.stat_crafts_sub.setText(f"{spent:,} / {cap:,} attempts" if cap else f"{spent:,} attempts used")
-        self.enabled_badge.setText(f'{len(recipes)} enabled')
+        crafts_txt = f"{flow.get('crafts', 0)} / {limit}" if limit else f"{flow.get('crafts', 0)}"
+        self.stat_crafts.setText(crafts_txt)
+        self.stat_bases.setText(str(counts['bases']) if observed else '—')
+        self.stat_stored.setText(str(counts['stored']) if observed else '—')
+        self.stat_listed.setText((str(counts['listed']) if observed else '0') if selling else 'Off')
+        chaos_val = str(rec_sales.get('chaos') or '0')
+        div_val = str(rec_sales.get('divine') or '0')
+        self.stat_chaos.setText(f"{chaos_val} c")
+        self.stat_chaos.setStyleSheet(f"font-weight: 600; color: {theme.ACCENT};")
+        self.stat_divine.setText(f"{div_val} d")
+        self.stat_divine.setStyleSheet(f"font-weight: 600; color: {theme.DIVINE};")
 
-        self._clear_recipes_list()
-        if not recipes:
-            self.name.setText('Active Recipes & Targets')
-            self.base.setText('Open Setup wizard to configure a recipe, stash tabs, and currency stacks.')
-            self.products.clear()
-            empty_lbl = QLabel('No recipes are enabled in this profile yet. Open Review setup to add one.')
-            empty_lbl.setObjectName('muted'); empty_lbl.setWordWrap(True)
-            self.recipes_list.addWidget(empty_lbl)
-        else:
-            self.name.setText('Active Recipes & Targets')
-            descriptions, names = [], []
-            for recipe in recipes:
-                rule = recipe.get('filters', {})
-                detail = ' · '.join(str(x) for x in (rule.get('base'), rule.get('family')) if x)
-                descriptions.append((recipe['name'] + '\n' if len(recipes) > 1 else '') + detail)
-                row_frame = QFrame(); row_frame.setObjectName('recipeSubCard')
-                row_frame.setMinimumWidth(0)
-                rl = QVBoxLayout(row_frame); rl.setContentsMargins(14, 12, 14, 12); rl.setSpacing(6)
-                rname = QLabel(recipe['name']); rname.setStyleSheet('font-weight:700;'); rname.setWordWrap(True)
-                rl.addWidget(rname)
-                pills_flow = FlowLayout(hspacing=6, vspacing=4)
-                if rule.get('base'):
-                    bp = QLabel(str(rule['base'])); bp.setObjectName('specPill')
-                    bp.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-                    pills_flow.addWidget(bp)
-                pmin, pmax = rule.get('passives_min') or 'Any', rule.get('passives_max') or 'Any'
-                imin, imax = rule.get('ilvl_min') or 'Any', rule.get('ilvl_max') or 'Any'
-                rp = QLabel(f'{pmin}-{pmax}p · ilvl {imin}-{imax}'); rp.setObjectName('specPill')
-                rp.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-                pills_flow.addWidget(rp)
-                rl.addLayout(pills_flow)
-                if rule.get('family'):
-                    fam = QLabel(str(rule['family'])); fam.setObjectName('muted'); fam.setWordWrap(True); rl.addWidget(fam)
-                rule_sep = QFrame(); rule_sep.setObjectName('rule'); rule_sep.setFixedHeight(1)
-                rl.addWidget(rule_sep)
-                for pid in recipe.get('products', []):
-                    if pid not in products: continue
-                    p = products[pid]
+        # Count current stored & listed per product_id
+        listed_by_pid = {}
+        for lrow in (flow.get('listings') or []):
+            if lrow.get('status') in ('listed', 'missing') and lrow.get('product_id'):
+                listed_by_pid[lrow['product_id']] = listed_by_pid.get(lrow['product_id'], 0) + 1
+        stored_by_pid = {}
+        results_snap = (state.get('snapshots') or {}).get('results') or {}
+        for cell in (results_snap.get('cells') or {}).values():
+            pid = cell.get('product_id') if isinstance(cell, dict) else None
+            if pid:
+                stored_by_pid[pid] = stored_by_pid.get(pid, 0) + 1
+        raw_stats = snap.get('recipe_stats') or []
+        recipe_stats = {s.get('name') or s.get('recipe'): s for s in raw_stats if isinstance(s, dict) and (s.get('name') or s.get('recipe'))} if isinstance(raw_stats, list) else dict(raw_stats)
+
+        # Populate flat recipes & products table
+        _clear_table_widgets(self.recipes_table)
+        has_rows = bool(configured_recipes)
+        self.recipes_table.setVisible(has_rows)
+        self.empty_label.setVisible(not has_rows)
+
+        descriptions, names = [], []
+        busy = bool(self.owner.workflow_busy or self.owner.running)
+        group_bg = QBrush(QColor(theme.RAISED))
+        dim_fg = QBrush(QColor(theme.TEXT_3))
+        text_fg = QBrush(QColor(theme.TEXT))
+        mono_font = QFont(theme.MONO_FONT); mono_font.setPixelSize(12)
+        bold_font = QFont(theme.UI_FONT); bold_font.setPixelSize(13); bold_font.setWeight(QFont.Weight.DemiBold)
+
+        row_idx = 0
+        for recipe in configured_recipes:
+            is_on = bool(recipe.get('enabled'))
+            rule = recipe.get('filters', {})
+            detail = _recipe_filter_summary(rule)
+            if is_on:
+                full_desc = ' · '.join(str(x) for x in (rule.get('base'), rule.get('family')) if x)
+                descriptions.append((recipe['name'] + '\n' if len(enabled_recipes) > 1 else '') + full_desc)
+
+            self.recipes_table.insertRow(row_idx)
+            chk = QCheckBox()
+            chk.setChecked(is_on)
+            chk.setEnabled(not busy)
+            chk.setAccessibleName(f"Enable {recipe['name']}")
+            chk.setToolTip('Toggle this recipe on or off in Cluster Workflow')
+            rid = recipe['id']
+            chk.toggled.connect(lambda checked, recipe_id=rid: self._toggle_recipe(recipe_id, checked))
+            self.recipes_table.setCellWidget(row_idx, 0, _center_checkbox(chk))
+
+            title_text = recipe['name'] + (f"   ·   {detail}" if detail else '')
+            it_name = QTableWidgetItem(title_text)
+            it_name.setFlags(it_name.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            it_name.setFont(bold_font)
+            it_name.setForeground(text_fg if is_on else dim_fg)
+            it_name.setToolTip(f"{recipe['name']}\n{rule.get('family', '')}".strip())
+
+            stat = recipe_stats.get(recipe['name']) or {}
+            crafts_done = int(stat.get('crafts', 0))
+            state_txt = f"{crafts_done} crafted" if crafts_done else ('Active' if is_on else 'Paused')
+            it_stock = QTableWidgetItem(state_txt)
+            it_stock.setFlags(it_stock.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            it_stock.setForeground(dim_fg)
+            it_stock.setFont(mono_font)
+
+            prod_ids = [pid for pid in recipe.get('products', []) if pid in products]
+            it_target = QTableWidgetItem(f"{len(prod_ids)} product{'s' if len(prod_ids) != 1 else ''}")
+            it_target.setFlags(it_target.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            it_target.setForeground(dim_fg)
+
+            it_min = QTableWidgetItem('')
+            it_min.setFlags(it_min.flags() & ~Qt.ItemFlag.ItemIsEditable)
+
+            avg_txt = ''
+            if crafts_done:
+                avg_s = float(stat.get('seconds', 0.0)) / crafts_done
+                alts = int((stat.get('counts') or {}).get('alteration', 0))
+                avg_alt = alts / crafts_done
+                avg_txt = f"{_format_duration(avg_s)} · {avg_alt:.0f} Alt" if alts else _format_duration(avg_s)
+            it_avg = QTableWidgetItem(avg_txt)
+            it_avg.setFlags(it_avg.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            it_avg.setFont(mono_font)
+            it_avg.setForeground(dim_fg)
+
+            for c, item in ((1, it_name), (2, it_stock), (3, it_target), (4, it_min), (5, it_avg)):
+                item.setBackground(group_bg)
+                self.recipes_table.setItem(row_idx, c, item)
+            # Fill col 0 background cleanly behind checkbox
+            c0 = QTableWidgetItem('')
+            c0.setFlags(c0.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            c0.setBackground(group_bg)
+            self.recipes_table.setItem(row_idx, 0, c0)
+            row_idx += 1
+
+            # Product sub-rows (show all products when recipe is enabled, or if a disabled recipe still has active listings)
+            for pid in prod_ids:
+                p = products[pid]
+                cur_l = listed_by_pid.get(pid, 0)
+                if not is_on and cur_l == 0:
+                    continue
+                cur_s = stored_by_pid.get(pid, 0)
+                if is_on:
                     caption = f"{p['name']}  ·  Storage target: {p['storage_target']}"
                     if selling:
                         caption += f"  ·  Listed target: {p['listing_target']}"
                     names.append(caption)
-                    prow = QHBoxLayout(); prow.setSpacing(6)
-                    plbl = QLabel('•  ' + p['name']); plbl.setWordWrap(True); prow.addWidget(plbl, 1)
-                    sp = QLabel(f"Store {p['storage_target']}"); sp.setObjectName('badge')
-                    sp.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
-                    prow.addWidget(sp, 0, Qt.AlignmentFlag.AlignVCenter)
-                    if selling:
-                        lp = QLabel(f"List {p['listing_target']}"); lp.setObjectName('badge'); lp.setProperty('tone', 'success')
-                        lp.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
-                        prow.addWidget(lp, 0, Qt.AlignmentFlag.AlignVCenter)
-                    rl.addLayout(prow)
-                self.recipes_list.addWidget(row_frame)
+
+                self.recipes_table.insertRow(row_idx)
+                c_blank = QTableWidgetItem(''); c_blank.setFlags(c_blank.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.recipes_table.setItem(row_idx, 0, c_blank)
+
+                p_name = QTableWidgetItem('    ' + p['name'])
+                p_name.setFlags(p_name.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                p_name.setForeground(text_fg if is_on else dim_fg)
+                p_name.setToolTip(p['name'])
+                self.recipes_table.setItem(row_idx, 1, p_name)
+
+                stock_str = f"{cur_s}S / {cur_l}L" if selling else f"{cur_s}S"
+                p_stock = QTableWidgetItem(stock_str)
+                p_stock.setFlags(p_stock.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                p_stock.setFont(mono_font)
+                p_stock.setForeground(text_fg if is_on else dim_fg)
+                self.recipes_table.setItem(row_idx, 2, p_stock)
+
+                tgt_str = f"S {p['storage_target']} · L {p['listing_target']}" if selling else f"Store {p['storage_target']}"
+                p_tgt = QTableWidgetItem(tgt_str)
+                p_tgt.setFlags(p_tgt.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                p_tgt.setFont(mono_font)
+                p_tgt.setForeground(dim_fg)
+                self.recipes_table.setItem(row_idx, 3, p_tgt)
+
+                pol = policies.get(pid) or {}
+                min_val = str(pol.get('minimum') or '').strip()
+                cur_sym = 'd' if str(pol.get('currency', 'chaos')).lower().startswith('d') else 'c'
+                min_str = f"{min_val} {cur_sym}" if min_val else '—'
+                p_min = QTableWidgetItem(min_str)
+                p_min.setFlags(p_min.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                p_min.setFont(mono_font)
+                p_min.setForeground(QBrush(QColor(theme.DIVINE if cur_sym == 'd' else theme.ACCENT)) if min_val else dim_fg)
+                self.recipes_table.setItem(row_idx, 4, p_min)
+
+                p_extra = QTableWidgetItem('Repricing' if (not is_on and cur_l > 0) else '')
+                p_extra.setFlags(p_extra.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                p_extra.setForeground(dim_fg)
+                self.recipes_table.setItem(row_idx, 5, p_extra)
+                row_idx += 1
+
+        if not enabled_recipes:
+            self.base.setText('Open Setup to configure a recipe, stash tabs, and currency stacks.')
+            self.products.clear()
+        else:
             self.base.setText('\n\n'.join(descriptions))
             self.products.setText('\n\n'.join(dict.fromkeys(names)))
 
-        # Update Latest Verified Jewel card & recent journal strip
+        # Update right rail: Current item (zero perpetual Waiting/Ready pills!)
         last_text = ''
         last_slot = ''
-        results_snap = (state.get('snapshots') or {}).get('results') or {}
         cells = results_snap.get('cells') or {}
         for cell_key in reversed(list(cells.keys())):
             cell = cells.get(cell_key) or {}
@@ -234,48 +400,57 @@ class ClusterOverview(QWidget):
         if not last_text:
             job = flow.get('job') or {}
             if job.get('raw_text'):
-                last_text = job['raw_text']; last_slot = 'Active Craft'
+                last_text = job['raw_text']; last_slot = 'Staging'
         if last_text:
             try:
                 from .core import parse_item
                 self.latest_item_card.set_item(parse_item(last_text))
-                self.jewel_slot_badge.setText(last_slot or 'Verified')
-                self.jewel_slot_badge.setProperty('tone', 'success')
+                self.jewel_slot_label.setText(last_slot)
+                self.jewel_slot_label.show()
             except Exception:
-                self.latest_item_card.clear('Waiting for verified jewel', 'Your latest crafted jewel appears here once stored in Results.')
-                self.jewel_slot_badge.setText('Ready')
-                self.jewel_slot_badge.setProperty('tone', '')
+                self.latest_item_card.clear('No jewel scanned yet', 'The latest crafted jewel appears here once stored in Results.')
+                self.jewel_slot_label.hide()
         else:
-            self.latest_item_card.clear('Waiting for verified jewel', 'Your latest crafted jewel appears here once stored in Results.')
-            self.jewel_slot_badge.setText('Ready')
-            self.jewel_slot_badge.setProperty('tone', '')
-        st = self.jewel_slot_badge.style()
-        if st: st.unpolish(self.jewel_slot_badge); st.polish(self.jewel_slot_badge)
+            self.latest_item_card.clear('No jewel scanned yet', 'The latest crafted jewel appears here once stored in Results.')
+            self.jewel_slot_label.hide()
 
-        log_entries = list(flow.get('log') or [])[-4:]
-        if log_entries:
-            lines = []
-            for entry in log_entries:
-                if isinstance(entry, dict):
-                    ts = str(entry.get('at', ''))[-8:]
-                    msg = str(entry.get('message') or entry.get('text') or '')
-                    lines.append(f'{ts}  {msg}'.strip())
-                else:
-                    lines.append(str(entry))
-            self.mini_log.setPlainText('\n'.join(lines))
+        # Update right rail: Merchant strip
+        active_listings = snap.get('listings') or []
+        self.merchant_strip.set_listings(active_listings)
+        self.merchant_count_lbl.setText(f"{len(active_listings)} / 144")
+
+        # Update right rail: Session currency counts (2-col mono grid)
+        self._clear_orbs_grid()
+        orb_counts = {k: int(v) for k, v in (flow.get('counts') or {}).items() if int(v or 0) > 0}
+        if orb_counts:
+            self.orbs_empty.hide()
+            short_names = {
+                'alteration': 'Alt', 'augmentation': 'Aug', 'regal': 'Regal',
+                'scouring': 'Scour', 'transmutation': 'Trans', 'exalted': 'Exalt',
+                'annulment': 'Annul', 'chaos': 'Chaos', 'alchemy': 'Alch',
+            }
+            for idx, (k, v) in enumerate(sorted(orb_counts.items(), key=lambda kv: -kv[1])[:8]):
+                r, c = divmod(idx, 2)
+                row_w = QWidget()
+                rh = QHBoxLayout(row_w); rh.setContentsMargins(0, 0, 0, 0); rh.setSpacing(6)
+                kl = QLabel(short_names.get(k, k[:6].capitalize())); kl.setObjectName('muted')
+                vl = QLabel(f"{v:,}"); vl.setObjectName('mono')
+                rh.addWidget(kl, 1); rh.addWidget(vl)
+                self.orbs_grid.addWidget(row_w, r, c)
         else:
-            self.mini_log.setPlainText('')
+            self.orbs_empty.show()
 
-        self.stock.setText((f"Last scan: {counts['bases']} bases · {counts['stored']} stored · {counts['listed']} listed")
-                           if observed else 'Stock counts update automatically on the next Resume or scan.')
+        self.stock.setText(
+            f"Last scan: {counts['bases']} bases · {counts['stored']} stored · {counts['listed']} listed"
+            if observed else 'Stock counts update on the next Resume or scan.'
+        )
         done = bool(state.get('cluster_setup', {}).get('completed'))
-        self.setup.setText('Review setup' if done else 'Continue setup')
-        self.feedback.setText('Pauses crafting immediately. Keep PoE in its calibrated window position.' if done
-                              else 'Finish first-time setup to unlock automated crafting.')
+        self.setup.setText('Edit in setup' if done else 'Continue setup')
+        self.feedback.setText('F8 pauses crafting immediately.' if done else 'Finish first-time setup to unlock automated crafting.')
 
 
 class ClusterWindow(WorkflowWindow):
-    DEV_VERSION = '1.4.6-dev'
+    DEV_VERSION = '1.5.0-dev'
 
     def __init__(self, inventory_path, dev=True):
         self._cluster_ready = False
@@ -303,27 +478,42 @@ class ClusterWindow(WorkflowWindow):
         old = self.guide
         index = self.workspace.indexOf(old)
         self.workspace.removeWidget(old); old.deleteLater()
+        self.ledger_page = LedgerPage(self)
+        self.workspace.insertWidget(index, self.ledger_page)  # index 6 matches nav_buttons[6]
         self.guide = ClusterSetup(self)
         from .cluster_notifications import SetupNotifications
         self.notifications = SetupNotifications(self)
-        self.workspace.insertWidget(index, self.guide)
-        # Unify Setup and Cluster Workflow into a single sidebar destination.
+        self.workspace.insertWidget(index + 1, self.guide)  # index 7
+        # Unify Setup and Cluster Workflow into a single sidebar destination; add Ledger at index 6.
         if self.guide_nav in self.nav_buttons:
             self.nav_buttons.remove(self.guide_nav)
         self.guide_nav.hide()
         self.nav_buttons[5].setText('Cluster Workflow')
         self.nav_buttons[5].setAccessibleName('Cluster Workflow')
+        ledger_nav = QPushButton('Ledger')
+        ledger_nav.setObjectName('nav')
+        ledger_nav.setCheckable(True)
+        ledger_nav.setProperty('_icon_name', 'ledger')
+        ledger_nav.setProperty('_icon_role', 'nav')
+        ledger_nav.setIcon(icon('ledger', theme.TEXT_2, theme.NAV_ON_FG))
+        ledger_nav.clicked.connect(lambda: self.show_workspace(6))
+        self.nav_buttons.append(ledger_nav)
+        self.tools_btn.menu().addAction('Ledger', lambda: self.show_workspace(6))
         self.guide.changed.connect(self.cluster_changed)
         self._nav_labels = [b.text() for b in self.nav_buttons]
-        # The new guide replaces the long checklist in this dev shell. The
-        # retained checklist object still supplies legacy diagnostic helpers.
+        # Replace legacy Setup checklist with Overview; move Listings & Sold to Ledger workspace.
         self.workflow_page.tabs.removeTab(0)
+        for redundant in (self.workflow_page.listings_page, self.workflow_page.sales_page):
+            tidx = self.workflow_page.tabs.indexOf(redundant)
+            if tidx >= 0:
+                self.workflow_page.tabs.removeTab(tidx)
+                redundant.hide()
         self.cluster_overview = ClusterOverview(self)
         self.workflow_page.tabs.insertTab(0, self.cluster_overview, 'Overview')
         self.workflow_page.tabs.setCurrentIndex(0)
         self.workflow_page.next_step.hide()
-        self.workflow_page.manager.setText('Detailed tools')
-        self.workflow_page.manager.setToolTip('Inventory, recipe assignments and manual calibration')
+        # Retire the legacy Inventory and recipes popup button from the visible UI.
+        self.workflow_page.manager.hide()
         if hasattr(self.workflow_page, 'setup_wizard_btn'):
             self.workflow_page.setup_wizard_btn.clicked.connect(self.open_guide)
             self.workflow_page.setup_wizard_btn.show()
@@ -358,48 +548,37 @@ class ClusterWindow(WorkflowWindow):
             self.show_workspace(0)
 
     def _arrange_sidebar_groups(self):
-        """Arrange grouped sidebar sections while preserving nav_buttons indices."""
+        """Arrange flat sidebar nav with a single hairline divider (no uppercase eyebrows)."""
         sv = self.sidebar.layout()
-        # Detach nav buttons cleanly from the flat default list before re-inserting in groups.
         for btn in self.nav_buttons:
             sv.removeWidget(btn)
         self._nav_section_labels = []
-        groups = [
-            ('AUTOMATION', [self.nav_buttons[5], self.nav_buttons[2]]),
-            ('CONFIGURATION', [self.nav_buttons[0], self.nav_buttons[1]]),
-            ('SYSTEM', [self.nav_buttons[3], self.nav_buttons[4]]),
-        ]
+        primary_nav = [self.nav_buttons[5], self.nav_buttons[6], self.nav_buttons[2]]
+        secondary_nav = [self.nav_buttons[0], self.nav_buttons[1], self.nav_buttons[3], self.nav_buttons[4]]
         insert_at = 2  # directly beneath brand_row + spacer
-        for heading, buttons in groups:
-            lbl = QLabel(heading)
-            lbl.setObjectName('navSection')
-            self._nav_section_labels.append(lbl)
-            sv.insertWidget(insert_at, lbl)
+        for btn in primary_nav:
+            sv.insertWidget(insert_at, btn)
             insert_at += 1
-            for btn in buttons:
-                sv.insertWidget(insert_at, btn)
-                insert_at += 1
+        self._nav_divider = _hairline()
+        sv.insertWidget(insert_at, self._nav_divider)
+        insert_at += 1
+        for btn in secondary_nav:
+            sv.insertWidget(insert_at, btn)
+            insert_at += 1
 
     def _build_theme_controls(self):
-        self.theme_card = QFrame()
-        self.theme_card.setObjectName('sideCard')
+        self.theme_card = QWidget()
         box = QVBoxLayout(self.theme_card)
-        box.setContentsMargins(11, 9, 11, 10)
-        box.setSpacing(6)
-        header = QHBoxLayout()
-        header.setContentsMargins(1, 0, 0, 0)
-        header.setSpacing(4)
-        lbl = QLabel('COLOR THEME')
-        lbl.setObjectName('sideCardLabel')
-        header.addWidget(lbl, 1)
-        count_lbl = QLabel(str(len(theme.THEMES)))
-        count_lbl.setObjectName('muted')
-        header.addWidget(count_lbl)
-        box.addLayout(header)
+        box.setContentsMargins(2, 6, 2, 4)
+        box.setSpacing(4)
+        box.addWidget(_hairline())
+        lbl = QLabel('Theme'); lbl.setObjectName('muted')
+        lbl.setContentsMargins(0, 4, 0, 0)
+        box.addWidget(lbl)
         self.theme_combo = QComboBox()
         self.theme_combo.setAccessibleName('Color theme')
         self.theme_combo.setMinimumWidth(0)
-        self.theme_combo.setIconSize(QSize(14, 14))
+        self.theme_combo.setIconSize(QSize(12, 12))
         self.theme_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.theme_combo.setMinimumContentsLength(10)
         self.theme_combo.view().setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -437,12 +616,18 @@ class ClusterWindow(WorkflowWindow):
             if hasattr(self.manager_window, 'result_tabs'):
                 self.manager_window.result_tabs.setStyleSheet(tab_css)
         self._refresh_theme_icons()
+        if hasattr(self, 'cluster_overview'):
+            self.cluster_overview.merchant_strip.update()
+            self.cluster_overview.refresh()
+        if hasattr(self, 'ledger_page'):
+            self.ledger_page.shop_strip.update()
+            self.ledger_page.refresh()
         if hasattr(self, 'theme_combo'):
             self.theme_combo.blockSignals(True)
             idx = self.theme_combo.findData(spec.id)
             if idx >= 0:
                 self.theme_combo.setCurrentIndex(idx)
-                self.theme_combo.setToolTip('Color theme: ' + spec.name)
+                self.theme_combo.setToolTip('Theme: ' + spec.name)
             self.theme_combo.blockSignals(False)
         if persist:
             self.state_data.setdefault('settings', {})['color_theme'] = spec.id
@@ -464,20 +649,18 @@ class ClusterWindow(WorkflowWindow):
                 btn.setIcon(icon(glyph, theme.TEXT_2, theme.TEXT, theme.DISABLED))
 
     def _build_profile_controls(self):
-        self.profile_box = QFrame()
-        self.profile_box.setObjectName('sideCard')
+        self.profile_box = QWidget()
         box = QVBoxLayout(self.profile_box)
-        box.setContentsMargins(11, 9, 11, 10)
-        box.setSpacing(6)
+        box.setContentsMargins(2, 2, 2, 4)
+        box.setSpacing(4)
         header = QHBoxLayout()
-        header.setContentsMargins(1, 0, 0, 0)
+        header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(4)
-        lbl = QLabel('ACTIVE PROFILE')
-        lbl.setObjectName('sideCardLabel')
+        lbl = QLabel('Profile'); lbl.setObjectName('muted')
         header.addWidget(lbl, 1)
         self.profile_menu_btn = QPushButton('Manage')
         self.profile_menu_btn.setObjectName('quiet')
-        self.profile_menu_btn.setStyleSheet('padding: 2px 20px 2px 6px; min-height: 16px; font-size: 11px;')
+        self.profile_menu_btn.setStyleSheet('padding: 1px 18px 1px 6px; min-height: 18px; font-size: 11px;')
         self.profile_menu_btn.setAccessibleName('Manage saved profiles')
         menu = QMenu(self.profile_menu_btn)
         menu.addAction('New blank profile…', lambda: self.create_profile_dialog(False))
@@ -690,6 +873,8 @@ class ClusterWindow(WorkflowWindow):
         self.guide._load_saved()
         self.guide.refresh()
         self.cluster_overview.refresh()
+        if hasattr(self, 'ledger_page'):
+            self.ledger_page.refresh()
         self.apply_color_theme(self.state_data.get('settings', {}).get('color_theme', theme.DEFAULT_THEME), persist=False)
         self.refresh_profile_controls()
         self.cluster_save()
@@ -760,6 +945,8 @@ class ClusterWindow(WorkflowWindow):
             if not self.workflow_busy and not self.running:
                 self.guide.refresh()
                 self.cluster_overview.refresh()
+                if hasattr(self, 'ledger_page'):
+                    self.ledger_page.refresh()
             busy = bool(self.running or self.workflow_busy or self.guide.busy)
             for b in self.nav_buttons: b.setEnabled(not self.guide.busy)
             self.compact_btn.setEnabled(not self.guide.busy)
@@ -798,8 +985,10 @@ class ClusterWindow(WorkflowWindow):
             if index == guide_index:
                 self.nav_buttons[5].setChecked(True)
             self.recipe_return.setVisible(index == 0 and self._recipe_editing)
-            if index in (5, guide_index):
+            if index in (5, 6, guide_index):
                 self.run_panel.hide()
+            if index == 6 and hasattr(self, 'ledger_page'):
+                self.ledger_page.refresh()
             if hasattr(self.workflow_page, 'recovery_banner'):
                 self.workflow_page.recovery_banner.setVisible(
                     index == 5 and self._recovery_override and not self.inventory.get('cluster_setup', {}).get('completed')
@@ -949,6 +1138,8 @@ class ClusterWindow(WorkflowWindow):
         super().flush_flow_ui()
         if self._cluster_ready:
             self.workflow_page.next_step.hide()
+            if self.workspace.currentIndex() == 6 and hasattr(self, 'ledger_page'):
+                self.ledger_page.refresh()
             if not self.workflow_busy: self.cluster_changed()
 
     def start_run(self, chain=False):
@@ -975,8 +1166,8 @@ class ClusterWindow(WorkflowWindow):
             self.compact_btn.setVisible(True)
             return
         narrow = self.width() < 840
-        self.sidebar.setFixedWidth(60 if narrow else 246)
-        self.sidebar.layout().setContentsMargins(6 if narrow else 14, 20, 6 if narrow else 14, 14)
+        self.sidebar.setFixedWidth(56 if narrow else 224)
+        self.sidebar.layout().setContentsMargins(6 if narrow else 12, 18, 6 if narrow else 12, 12)
         for button, name in zip(self.nav_buttons, self._nav_labels):
             button.setText('' if narrow else name)
             button.setToolTip(name); button.setAccessibleName(name)
@@ -1000,7 +1191,7 @@ class ClusterWindow(WorkflowWindow):
 def main(root=None):
     root = Path(root or (Path(sys.executable).parent if getattr(sys, 'frozen', False) else
         os.environ.get('CRAFTINGEXILE_WORKFLOW_ROOT') or
-        Path(__file__).resolve().parents[1] / 'build/cluster-dev-1.4.6'))
+        Path(__file__).resolve().parents[1] / 'build/cluster-dev-1.5.0'))
     os.environ['CRAFTINGEXILE_DATA_DIR'] = str(root / 'userdata')
     app = QApplication(sys.argv)
     theme.load_bundled_fonts()

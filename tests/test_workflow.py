@@ -508,8 +508,8 @@ class WorkflowUiTests(unittest.TestCase):
         value=self.window.inventory
         value['workflow']['sales']=[dict(id=str(i),product_id='life',name='Jewel '+str(i),time=now(),status='sold',price=price_spec(amount,currency))
                                    for i,(amount,currency) in enumerate((('108','chaos'),('2.5','divine')))]
-        page=self.window.workflow_page;page.refresh(value);page.tabs.setCurrentIndex(6)
-        self.assertEqual(page.tabs.tabText(6),'Sold items')
+        page=self.window.workflow_page;page.refresh(value);page.tabs.setCurrentWidget(page.sales_page)
+        self.assertEqual(page.tabs.tabText(page.tabs.indexOf(page.sales_page)),'Sold items')
         self.assertEqual(page.sales_table.rowCount(),2)
         self.assertIn('108 Chaos',page.sales_totals.text());self.assertIn('2.5 Divine',page.sales_totals.text())
         self.window.inventory['workflow'].update(job=None,suspended_craft={'kind':'craft'})

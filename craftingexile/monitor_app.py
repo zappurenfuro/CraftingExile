@@ -20,23 +20,23 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, 
 from .monitor_feed import default_feed, connection, open_shared_text
 from .workflow_schedule import countdown
 
-# Warm graphite: a merchant's ledger at night. Surfaces stay neutral; gold
-# belongs to Chaos, silver to Divine, and green only to a live feed.
-PAGE, DEEP, CARD, RAISED = '#161513', '#12110f', '#1c1a18', '#262421'
-TEXT, TEXT2, MUTED = '#efe9de', '#aaa398', '#8a847a'
-HAIR = 'rgba(239,233,222,20)'
-CHAOS, DIVINE = '#e0b35e', '#c2ccd8'
-LIVE, STALE = '#4cc38a', '#d9a14a'
-UI = ['Segoe UI Variable Text', 'Segoe UI']
-FIGURE = ['Bahnschrift', 'Segoe UI']
-MONO = ['Cascadia Mono', 'Consolas']
+# Flat dark graphite workbench palette shared with Crafting Exile 1.5.
+# Gold belongs to Chaos, silver to Divine, and green only to a live feed.
+PAGE, DEEP, CARD, RAISED = '#131518', '#101214', '#1a1d21', '#21252b'
+TEXT, TEXT2, MUTED = '#e6e8ec', '#9aa2ae', '#6d7582'
+HAIR = '#262a31'
+CHAOS, DIVINE = '#c8a258', '#b8c4d4'
+LIVE, STALE = '#4ea879', '#d49a42'
+UI = ['Plus Jakarta Sans', 'Segoe UI Variable Text', 'Segoe UI']
+FIGURE = ['JetBrains Mono', 'Plus Jakarta Sans', 'Segoe UI']
+MONO = ['JetBrains Mono', 'Cascadia Mono', 'Consolas']
 UNIT = {'chaos': 'c', 'divine': 'div'}
 INK = {'chaos': CHAOS, 'divine': DIVINE}
 
 STYLE = f'''
 QWidget {{ background: {PAGE}; color: {TEXT}; }}
 QMainWindow, QScrollArea, QScrollArea > QWidget > QWidget {{ background: {PAGE}; border: none; }}
-QFrame#card {{ background: {CARD}; border: 1px solid {HAIR}; border-radius: 16px; }}
+QFrame#card {{ background: {CARD}; border: 1px solid {HAIR}; border-radius: 6px; }}
 QFrame#card QLabel, QFrame#card QWidget#plain {{ background: transparent; border: none; }}
 QFrame#rule {{ background: {HAIR}; border: none; }}
 QLabel#muted {{ color: {MUTED}; }}
@@ -45,18 +45,18 @@ QLabel#heading {{ color: {TEXT}; }}
 QLabel#dot {{ border-radius: 4px; }}
 QTabWidget::pane {{ border: none; background: {CARD}; }}
 QTabBar, QStackedWidget {{ background: transparent; }}
-QTabBar::tab {{ background: transparent; color: {MUTED}; padding: 8px 0; margin-right: 24px; border-bottom: 2px solid transparent; font-size: 14px; }}
+QTabBar::tab {{ background: transparent; color: {MUTED}; padding: 8px 0; margin-right: 22px; border-bottom: 2px solid transparent; font-size: 13px; }}
 QTabBar::tab:hover {{ color: {TEXT2}; }}
-QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 2px solid {CHAOS}; }}
+QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 2px solid {CHAOS}; font-weight: 600; }}
 QTableWidget {{ background: transparent; border: none; gridline-color: transparent; color: {TEXT};
     selection-background-color: {RAISED}; selection-color: {TEXT}; outline: none; }}
 QTableWidget::item {{ padding: 0 8px; border-bottom: 1px solid {HAIR}; }}
 QTableWidget::item:hover {{ background: {RAISED}; }}
 QHeaderView, QHeaderView::section {{ background: transparent; color: {MUTED}; border: none;
-    border-bottom: 1px solid {HAIR}; padding: 0 8px; font-size: 12px; }}
-QScrollBar:vertical {{ background: transparent; width: 8px; margin: 4px 0; }}
-QScrollBar::handle:vertical {{ background: {RAISED}; border-radius: 4px; min-height: 32px; }}
-QScrollBar::handle:vertical:hover {{ background: #34312d; }}
+    border-bottom: 1px solid {HAIR}; padding: 0 8px; font-size: 12px; font-weight: 600; }}
+QScrollBar:vertical {{ background: transparent; width: 7px; margin: 4px 0; }}
+QScrollBar::handle:vertical {{ background: {RAISED}; border-radius: 3px; min-height: 32px; }}
+QScrollBar::handle:vertical:hover {{ background: #313742; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 QToolTip {{ background: {RAISED}; color: {TEXT}; border: 1px solid {HAIR}; padding: 4px 8px; }}
@@ -115,11 +115,11 @@ def figure(value):
 
 
 def money_html(value, currency, size, unit_size=None, color=TEXT, sign=''):
-    """The signature: a figure set in Bahnschrift with its currency in small mono ink."""
+    """Tabular numeric figure with its currency unit in muted ink."""
     unit = UNIT.get(currency, currency)
-    unit_size = unit_size or max(12, round(size * .42))
-    return (f'<span style="font-family:Bahnschrift; font-size:{size}px; color:{color};">{sign}{figure(value)}</span>'
-            f'<span style="font-family:Cascadia Mono,Consolas; font-size:{unit_size}px; color:{INK.get(currency, MUTED)};">'
+    unit_size = unit_size or max(12, round(size * .40))
+    return (f'<span style="font-family:JetBrains Mono,Cascadia Mono,Consolas; font-weight:600; font-size:{size}px; color:{color};">{sign}{figure(value)}</span>'
+            f'<span style="font-family:JetBrains Mono,Cascadia Mono,Consolas; font-size:{unit_size}px; color:{INK.get(currency, MUTED)};">'
             f'&#8202;{unit}</span>')
 
 
@@ -810,7 +810,12 @@ class MonitorWindow(QMainWindow):
 
 def main(feed=None):
     app = QApplication(sys.argv); app.setApplicationName('Crafting Exile Monitor'); app.setStyle('Fusion'); app.setStyleSheet(STYLE)
-    app.setFont(font(UI, 14))
+    try:
+        from . import theme
+        theme.load_bundled_fonts()
+    except Exception:
+        pass
+    app.setFont(font(UI, 13))
     from pathlib import Path
     root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent.parent))
     app.setWindowIcon(QIcon(str(root / 'assets' / 'app.ico')))

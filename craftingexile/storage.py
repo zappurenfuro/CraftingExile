@@ -60,7 +60,7 @@ def default_state():
             "target_title": "Path of Exile", "max_actions": 1000,
             "currency_limit": 1000, "start_hotkey": "F6", "stop_hotkey": "F8",
             "chain_hotkey": "F7", "always_on_top": False, "sound": True,
-            "color_theme": "swiss_alabaster"},
+            "color_theme": "dark_graphite"},
             "currencies": {k: {"positions": [], "limit": 0} for k in CURRENCIES},
             "item_position": None,
             "chain_area": {"left": 0, "top": 0, "width": 600, "height": 300, "columns": 12, "rows": 5},
