@@ -73,7 +73,7 @@ def settings_issues(state):
             try: price_spec(policy["minimum"],policy['currency'])
             except ValueError: issues.append("Set a minimum price for " + product["name"])
             if policy["currency"] not in ("chaos","divine"): issues.append("Choose a currency for " + product["name"])
-    if not 1 <= config["max_crafts"] <= 1000: issues.append("Craft limit must be between 1 and 1,000")
+    if type(config["max_crafts"]) is not int or not 0 <= config["max_crafts"] <= 1000: issues.append("Craft limit must be between 0 and 1,000; 0 means unlimited")
     if type(config['max_currency']) is not int or not 0 <= config["max_currency"] <= 100000: issues.append("Currency limit must be between 0 and 100,000; 0 means unlimited")
     if config["interval"] != 900: issues.append("This release checks prices every 15 minutes")
     return issues

@@ -40,8 +40,8 @@ def update_limits(state, limits, total, crafts):
     for key, value in limits.items(): config['currencies'][key]['limit'] = value
     config['total_limit'] = total
     validate_config(config)
-    if type(crafts) is not int or not 1 <= crafts <= 1000:
-        raise ValueError('Craft limit must be between 1 and 1,000')
+    if type(crafts) is not int or not 0 <= crafts <= 1000:
+        raise ValueError('Craft limit must be between 0 and 1,000; 0 means unlimited')
     state['craft_config'] = config
     state['workflow_config'].update(max_currency=total, max_crafts=crafts)
     log(state, 'Workflow limits saved; current item and spent attempts kept',

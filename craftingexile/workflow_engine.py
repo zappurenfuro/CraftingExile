@@ -962,7 +962,8 @@ class WorkflowEngine:
                         self.flow['stock_notice']=notice; log(self.state,notice)
                     self.persist(self.state); return False
                 self.flow['stock_notice']=''
-                if self.flow['crafts']>=config['max_crafts']: raise RuntimeError('Craft limit reached. Review the session before starting another')
+                # A craft limit of 0 means unlimited crafts; the currency limits still apply.
+                if config['max_crafts'] and self.flow['crafts']>=config['max_crafts']: raise RuntimeError('Craft limit reached. Review the session before starting another')
                 self.remaining()
                 job=jobs[0]
                 if job.get('priority_product'):

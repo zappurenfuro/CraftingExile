@@ -142,3 +142,41 @@ class LimitTests(unittest.TestCase):
         engine.run_job();engine.run_job()
         self.assertEqual(s['workflow']['refill_served'][recipe_id],1)
         self.assertEqual(s['workflow']['crafts'],1)
+
+class CraftLimitZeroTests(unittest.TestCase):
+    """A craft limit of 0 means unlimited crafts; currency limits still apply."""
+    def test_zero_craft_limit_is_valid_and_out_of_range_is_not(self):
+        from craftingexile.workflow import settings_issues
+        s=state(); s['workflow_config'].update(sell=False)
+        for value,ok in ((0,True),(1,True),(1000,True),(-1,False),(1001,False),(2.5,False)):
+            s['workflow_config']['max_crafts']=value
+            issues=[i for i in settings_issues(s) if 'Craft limit' in i]
+            self.assertEqual(not issues,ok,value)
+        self.assertIn('0 means unlimited',issues[0])
+
+    def test_zero_craft_limit_can_be_saved(self):
+        s=state(); limits={k:v['limit'] for k,v in s['craft_config']['currencies'].items()}
+        update_limits(s,limits,10000,0)
+        self.assertEqual(s['workflow_config']['max_crafts'],0)
+        with self.assertRaisesRegex(ValueError,'0 means unlimited'):update_limits(s,limits,10000,-1)
+
+    def start_craft(self,max_crafts,crafts):
+        from unittest.mock import patch
+        from test_workflow import snapshot
+        s=state(); s['workflow_config'].update(sell=False,max_crafts=max_crafts); s['workflow']['crafts']=crafts
+        e=WorkflowEngine(s,threading.Event(),Mock(),Mock(),Mock())
+        e.scan=Mock(return_value=snapshot()); e.run_job=Mock(); e.remaining=Mock()
+        plan={'stock':[{'shortfall':1}],'unassigned':[],'jobs':[{'status':'Preview available','recipe':'r','recipe_id':'r','issues':[]}]}
+        with patch('craftingexile.workflow_engine.make_plan',return_value=plan),                 patch('craftingexile.workflow_engine.new_session',return_value={'phase':'ready'}),                 patch('craftingexile.workflow_engine.pin_assignment'):
+            return e.cycle(),s,e
+
+    def test_zero_craft_limit_keeps_starting_crafts(self):
+        busy,s,e=self.start_craft(0,5000)
+        self.assertTrue(busy)
+        self.assertEqual(s['workflow']['job'],{'kind':'craft'})
+        e.run_job.assert_called_once()
+
+    def test_finite_craft_limit_still_stops(self):
+        with self.assertRaisesRegex(RuntimeError,'Craft limit reached'):self.start_craft(20,20)
+        busy,s,e=self.start_craft(20,19)
+        self.assertTrue(busy)

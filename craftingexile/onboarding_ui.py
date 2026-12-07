@@ -257,7 +257,7 @@ class SetupGuide(QWidget):
         }
         self.explanation.setText(examples.get(key, 'Keep the game visible at its usual window size. Use the instructions beside the capture controls. Recalibrate if you move or resize the game.'))
         config = self.state['workflow_config']
-        self.finish_details.setText(f"Saved limits: {config['max_crafts']} craft(s), {config['max_currency']} currency attempts. Selling is {'on' if config['sell'] else 'off'}. Finishing setup does not start crafting.")
+        self.finish_details.setText(f"Saved limits: {(str(config['max_crafts']) + ' craft(s)') if config['max_crafts'] else 'unlimited crafts'}, {config['max_currency']} currency attempts. Selling is {'on' if config['sell'] else 'off'}. Finishing setup does not start crafting.")
         self.loading = False
 
     def resizeEvent(self,event):
