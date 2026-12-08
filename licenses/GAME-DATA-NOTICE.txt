@@ -1,0 +1,10 @@
+Game data
+
+assets/mod_catalog.json and the example preset in assets/basic_presets.json
+contain Path of Exile item and modifier text. That game content belongs to
+Grinding Gear Games.
+
+These two files are not covered by any license granted for this project.
+
+The list of cluster jewel enchantments in the app was checked against Path of
+Building Community data (see PathOfBuilding-LICENSE.txt).
