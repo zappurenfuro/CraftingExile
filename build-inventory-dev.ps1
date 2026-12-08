@@ -17,7 +17,7 @@ try {
     & $pythonExe -m PyInstaller --noconfirm --clean --windowed --onedir --distpath dist --workpath build\inventory-dev --specpath build\inventory-spec --name $BuildName --icon (Join-Path $assetsPath 'app.ico') --add-data "$assetsPath;assets" inventory_dev.py
     if ($LASTEXITCODE -ne 0) { throw 'Inventory development build failed.' }
 } finally { $env:PATH = $previousBuildPath }
-Copy-Item -LiteralPath INVENTORY-DEV.md -Destination (Join-Path $target 'README.md')
+if (Test-Path -LiteralPath INVENTORY-DEV.md) { Copy-Item -LiteralPath INVENTORY-DEV.md -Destination (Join-Path $target 'README.md') }
 Copy-Item -LiteralPath licenses -Destination (Join-Path $target 'licenses') -Recurse
 Compress-Archive -LiteralPath $target -DestinationPath (Join-Path $PSScriptRoot ('dist\' + $BuildName + '-portable.zip')) -Force
 Write-Output "Built $target. The stable build was not changed."

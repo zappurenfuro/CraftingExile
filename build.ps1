@@ -5,7 +5,7 @@ $pythonExe = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $pythonExe)) { throw 'Create .venv and install requirements.txt plus pyinstaller first.' }
 & $pythonExe -m unittest discover -s tests
 if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
-& $pythonExe tools\create_icon.py
+if (Test-Path -LiteralPath tools\create_icon.py) { & $pythonExe tools\create_icon.py }
 $portableTarget = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'dist\CraftingExile'))
 $stagingRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'build\portable-staging'))
 $stagingTarget = Join-Path $stagingRoot 'CraftingExile'
