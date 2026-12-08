@@ -1,5 +1,7 @@
 # Contributing
 
+**Outside pull requests are not accepted for now.** Bug reports and ideas are welcome as [issues](https://github.com/zappurenfuro/CraftingExile/issues).
+
 ## Run from source
 
 Requires Windows and Python 3.13.
